@@ -5,3 +5,4 @@
 |---|---|
 | [`bronze_design_template`](bronze_design_template) | Bronze 테이블 설계 엑셀 양식 (모델링팀 전달용) |
 | [`bronze_ddl`](bronze_ddl) | Bronze 설계 엑셀 데이터타입 검증 + Iceberg DDL 생성 Langflow 컴포넌트 |
+| [`veeva_vault_api`](veeva_vault_api) | Veeva Vault 연동 API 5개 정리 (기능, 연동 방법, 제약사항) |
