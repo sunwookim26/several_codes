@@ -21,3 +21,27 @@ Bronze 존 모델링팀에 전달할 엑셀 양식입니다. 이 양식으로 �
 
 헤더 이름(`Schema`, `Table`, `Column`, `Data Type`, `Precision`, `Scale`, `PK(Y/N)`, `Nullable(Y/N)`)은
 type_converting 변환기와 같게 맞춰 두었습니다.
+
+## 타입: Presto 로 적고, Iceberg 에는 자동 변환
+
+양식의 `Data Type` 은 **Presto SQL 타입**입니다. Presto Iceberg 커넥터로 `CREATE TABLE` 을 실행하면
+Iceberg 메타데이터에는 아래처럼 Iceberg 타입으로 자동 저장됩니다. 직접 바꿀 필요는 없습니다.
+
+| Presto (양식에 적는 값) | Iceberg 저장 타입 |
+|---|---|
+| `varchar` | `string` |
+| `integer` | `int` |
+| `bigint` | `long` |
+| `real` | `float` |
+| `double` | `double` |
+| `decimal(p,s)` | `decimal(p,s)` |
+| `boolean` | `boolean` |
+| `date` | `date` |
+| `timestamp` | `timestamp` (타임존 없음) |
+| `timestamp with time zone` | `timestamptz` |
+| `time` | `time` |
+| `varbinary` | `binary` |
+
+- 같은 테이블이 Presto 에서는 `varchar`, Spark 에서는 `string` 으로 보입니다. 이름만 다르고 같은 타입입니다.
+- Iceberg `string` 에는 길이가 없으므로 `varchar(20)` 처럼 길이를 붙이지 않습니다 (버전에 따라 무시되거나 오류).
+- `char`, `tinyint`, `smallint`, `datetime` 은 Iceberg 에 없습니다 → 각각 `varchar`, `integer`, `integer`, `timestamp`.
