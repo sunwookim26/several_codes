@@ -27,7 +27,7 @@ type_converting 변환기와 같게 맞춰 두었습니다.
 양식의 `Data Type` 은 **Presto SQL 타입**입니다. Presto Iceberg 커넥터로 `CREATE TABLE` 을 실행하면
 Iceberg 메타데이터에는 아래처럼 Iceberg 타입으로 자동 저장됩니다. 직접 바꿀 필요는 없습니다.
 
-| Presto (양식에 적는 값) | Iceberg 저장 타입 |
+| Presto | Iceberg 저장 타입 |
 |---|---|
 | `varchar` | `string` |
 | `integer` | `int` |
