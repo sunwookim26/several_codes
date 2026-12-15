@@ -226,7 +226,7 @@ def install_fake_langflow():
     mods = {n: types.ModuleType(n) for n in
             ["langflow", "langflow.custom", "langflow.io", "langflow.schema", "langflow.schema.message"]}
     mods["langflow.custom"].Component = Component
-    for n in ["BoolInput", "HandleInput", "MessageTextInput", "MultilineInput", "Output", "DropdownInput"]:
+    for n in ["BoolInput", "HandleInput", "IntInput", "MessageTextInput", "MultilineInput", "Output", "DropdownInput"]:
         setattr(mods["langflow.io"], n, type(n, (_In,), {}))
     mods["langflow.schema"].DataFrame = DataFrame
     mods["langflow.schema"].Data = Data
@@ -271,6 +271,22 @@ class ComponentTest(unittest.TestCase):
         self.assertNotIn("brz_cust", sql)
         self.assertIn("DDL 1개 생성", d.status)
         self.assertEqual(list(d.build_tables()["결과"]), ["생성", "제외: 검증 오류 있음"])
+
+    def test_stop_on_errors(self):
+        import pandas as pd
+        DataFrame = self.mods["langflow.schema"].DataFrame
+        df = DataFrame(pd.DataFrame(DDLTest.R))                         # 오류 1건 (smallint)
+        V = self.ns["Bronze_Validator.py"]["BronzeTypeValidator"]
+        kw = dict(metadata=[df], default_schema="bronze", audit_columns=False, show_info=True, header_mapping="")
+        self.assertEqual(len(V(stop_on_errors=0, **kw).build_clean()), 5)        # 끔
+        self.assertEqual(len(V(stop_on_errors=2, **kw).build_clean()), 5)        # 기준 미달
+        for method in ("build_clean", "build_report", "build_issues"):
+            with self.assertRaises(ValueError) as cm:
+                getattr(V(stop_on_errors=1, **kw), method)()
+            self.assertIn("검증 오류 1건", str(cm.exception))
+            self.assertIn("6행 bronze.brz_cust.grade", str(cm.exception))
+        ok = DataFrame(pd.DataFrame(DDLTest.R[:3]))
+        self.assertEqual(len(V(stop_on_errors=1, **dict(kw, metadata=[ok])).build_clean()), 3)
 
     def test_message_input_and_header_error(self):
         Message = self.mods["langflow.schema.message"].Message

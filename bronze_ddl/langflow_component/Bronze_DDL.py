@@ -389,6 +389,19 @@ class Result:
                 lines.append(f"- {where.strip()}: {i.message}")
         return "\n".join(lines)
 
+    def error_brief(self, limit=10):
+        """중단 메시지용: 요약 + 오류 앞부분."""
+        if self.header_error:
+            return self.header_error
+        errs = [i for i in self.issues if i.level == ERROR]
+        lines = [self.summary()]
+        for i in errs[:limit]:
+            where = (f"{i.row_no}행 " if i.row_no else "") + i.table + (f".{i.column}" if i.column else "")
+            lines.append(f"- {where.strip()}: {i.message}")
+        if len(errs) > limit:
+            lines.append(f"... 외 {len(errs) - limit}건 (검증 결과 출력 참고)")
+        return "\n".join(lines)
+
     def issue_rows(self):
         return [i.as_dict() for i in self.issues]
 
