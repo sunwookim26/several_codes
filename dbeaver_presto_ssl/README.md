@@ -4,26 +4,31 @@
 
 > 이 저장소에는 실제 인증서, `.jks` 파일, 호스트명, 계정을 올리지 마세요.
 
-## 1. 폴더 만들기
+## 1. 폴더 만들기, 기존 파일 삭제
 
 명령 프롬프트(cmd)에서 실행합니다. PowerShell에서는 2번 명령이 그대로 동작하지 않습니다.
 
 ```bat
 mkdir C:\certs
+del C:\certs\presto.jks
 ```
+
+폴더가 이미 있다거나 파일을 찾을 수 없다고 나오면 무시하고 넘어갑니다.
 
 ## 2. 인증서 변환
 
 ```bat
-"C:\Program Files\DBeaver\jre\bin\keytool.exe" -importcert -alias presto -file C:\ssl.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
+"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -importcert -alias presto -file C:\ssl.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
 ```
 
 "인증서가 키 저장소에 추가되었습니다"가 나오면 성공입니다.
 
+`presto.jks`는 메모장으로 열면 글자가 깨져 보이는 게 정상입니다. 열어서 저장하면 손상되니 열지 마세요.
+
 ## 3. 등록 확인
 
 ```bat
-"C:\Program Files\DBeaver\jre\bin\keytool.exe" -list -v -keystore C:\certs\presto.jks -storepass changeit
+"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -list -v -keystore C:\certs\presto.jks -storepass changeit
 ```
 
 소유자(Owner)에 Presto 호스트명이 보이는지 확인합니다.
@@ -59,7 +64,7 @@ changeit
 | `No subject alternative names`, `No name matching` | IP 대신 인증서에 적힌 호스트명으로 접속 |
 | `keystore password was incorrect` | `SSLTrustStorePassword` 값 확인 |
 | `401`, `Authentication failed` | SSL은 통과. 계정 확인 |
-| `지정된 경로를 찾을 수 없습니다` | DBeaver 바로가기 우클릭 → 파일 위치 열기로 설치 폴더를 확인해 `keytool.exe` 경로 수정 |
+| `지정된 경로를 찾을 수 없습니다` | `where /r "%LOCALAPPDATA%" keytool.exe` 또는 `where /r "C:\Program Files" keytool.exe`로 위치를 찾아 경로 수정 |
 | `ssl.crt`를 찾을 수 없음 | `dir C:\ssl*`로 실제 이름 확인 (`ssl.crt.txt`일 수 있음) |
 | `alias <presto> already exists` | 아래 "처음부터 다시" 실행 |
 
@@ -69,7 +74,7 @@ changeit
 두 번째 묶음을 `C:\certs\presto-ca.crt`로 따로 저장한 뒤 실행합니다.
 
 ```bat
-"C:\Program Files\DBeaver\jre\bin\keytool.exe" -importcert -alias presto-ca -file C:\certs\presto-ca.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
+"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -importcert -alias presto-ca -file C:\certs\presto-ca.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
 ```
 
 ### 처음부터 다시
