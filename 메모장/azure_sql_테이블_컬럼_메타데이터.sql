@@ -29,5 +29,9 @@ JOIN sys.columns c
 JOIN sys.types ty
   ON ty.user_type_id = c.user_type_id
 WHERE s.name = 'dbo'              -- 스키마명 변경
+  AND c.name NOT IN (             -- 컬럼명이 완전히 일치하면 제외 (추가 시 콤마로 이어서)
+      'ETL_CREATE_DATE',
+      'ETL_UPDATE_DATE'
+  )
   -- AND t.name = '테이블명'      -- 특정 테이블만 볼 때 주석 해제
 ORDER BY t.name, c.column_id;
