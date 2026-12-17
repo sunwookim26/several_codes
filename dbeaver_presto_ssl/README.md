@@ -55,6 +55,44 @@ changeit
 
 호스트는 IP가 아니라 인증서에 적힌 호스트명을 넣고 Test Connection을 누릅니다.
 
+## 5. 호스트를 찾을 수 없다고 나올 때 (`could not resolve host`, `unknown host`)
+
+### 5-1. 주소의 IP와 프록시 확인
+
+cmd에 그대로 붙여넣고 Enter를 누릅니다. `URL:`이 나오면 브라우저 주소창의 watsonx.data 콘솔 주소를 `https://`까지 전부 붙여넣습니다.
+
+```bat
+powershell -NoProfile -Command "$u=[uri](Read-Host 'URL').Trim(); 'HOST  : '+$u.Host; 'PROXY : '+[Net.WebRequest]::GetSystemWebProxy().GetProxy($u); 'IP    : '+([Net.Dns]::GetHostAddresses($u.Host) -join ', ')"
+```
+
+| 결과 | 다음 단계 |
+|---|---|
+| `IP`에 값이 나옴 | 5-2로 진행 |
+| `IP`는 오류, `PROXY`가 입력한 주소와 다름 | 브라우저가 프록시로 접속 중. 담당자에게 IP 요청 |
+| `IP`는 오류, `PROXY`가 입력한 주소와 같음 | 브라우저와 cmd가 같은 PC(또는 같은 VDI)에서 실행 중인지 확인 |
+
+같은 명령에 Presto 주소를 넣으면 Presto 주소가 조회되는지도 확인할 수 있습니다.
+
+### 5-2. hosts 파일에 Presto 주소 등록
+
+같은 클러스터의 `apps` 주소는 보통 같은 IP를 씁니다. 메모장을 관리자 권한으로 실행해 `C:\Windows\System32\drivers\etc\hosts` 맨 아래에 추가합니다.
+
+```text
+콘솔의_IP    Presto호스트명
+```
+
+내 PC에만 적용되는 임시 방법입니다. 안 되면 추가한 줄을 지우고 담당자에게 DNS 등록을 요청합니다.
+
+### 5-3. Presto 주소가 맞는지 확인
+
+```bat
+curl.exe -k https://Presto호스트명/v1/info
+```
+
+`nodeVersion`이 든 JSON이 나오면 정상입니다.
+
+Presto 외부 주소는 OpenShift 콘솔의 네트워킹 → 경로에서 Presto 서비스의 "위치"에 있습니다. `.svc`로 끝나는 주소는 클러스터 내부용이라 PC에서 쓸 수 없습니다.
+
 ## 안 될 때
 
 | 증상 | 조치 |
