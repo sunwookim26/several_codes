@@ -3,7 +3,7 @@
 업무 PC의 DBeaver에서 watsonx.data Presto 엔진에 SSL로 접속하는 순서입니다.
 명령은 모두 **명령 프롬프트(cmd)** 기준입니다. PowerShell에서는 그대로 동작하지 않는 명령이 있습니다.
 
-> 이 저장소에는 실제 인증서, `.jks` 파일, 도메인, IP, 계정을 올리지 마세요.
+> 이 저장소에는 실제 인증서, `.jks` 파일, 도메인, IP, 계정, API 키를 올리지 마세요.
 
 | 순서 | 할 일 | 끝났는지 확인 |
 |---|---|---|
@@ -11,7 +11,8 @@
 | 2 | hosts 파일에 등록 | `curl` 결과가 JSON 또는 `Unauthorized` |
 | 3 | SSL 인증서 받기 | `C:\certs\presto.crt` |
 | 4 | `presto.jks`로 변환 | `Certificate was added to keystore` |
-| 5 | DBeaver 연결 | `SHOW CATALOGS;` 성공 |
+| 5 | 로그인 방식 확인, API 키 만들기 | 사용자 이름과 API 키 확보 (OpenShift 로그인 계정만) |
+| 6 | DBeaver 연결 | `SHOW CATALOGS;` 성공 |
 
 인증서는 접속할 Presto 주소의 것이어야 하므로 주소(1~2)를 먼저 확인합니다.
 
@@ -142,7 +143,40 @@ del C:\certs\presto.jks
 - `presto.jks`는 메모장으로 열면 깨져 보이는 게 정상입니다. 열어서 저장하면 손상되니 열지 마세요.
 - `-J-Duser.language=en`은 한국어 메시지 출력 중 나는 오류(`IllegalFormatConversionException`)를 피하려고 넣었습니다.
 
-## 5. DBeaver 연결
+## 5. 로그인 방식 확인, API 키 만들기
+
+watsonx.data 콘솔에 **어떤 방식으로 로그인하는지**에 따라 DBeaver에 넣는 값이 다릅니다.
+
+| 콘솔 로그인 방식 | DBeaver 사용자 이름 | DBeaver 비밀번호 |
+|---|---|---|
+| IBM 로그인 (아이디/비밀번호) | 콘솔 사용자 이름 | 콘솔 비밀번호 |
+| **OpenShift 로그인** | `ibmlhapikey_사용자이름` | **API 키** |
+
+OpenShift 로그인 계정은 콘솔에서는 쿼리가 되어도 DBeaver에서 비밀번호로는 접속되지 않습니다(`cannot get token`).
+
+### API 키 만들기 (OpenShift 로그인 계정)
+
+1. 아래 주소를 **내 계정**으로 열기 (watsonx.data 주소에서 `/watsonx-data/...`를 지우고 `/zen/`)
+
+   ```text
+   https://cpd주소/zen/
+   ```
+
+2. 오른쪽 위 사람 아이콘 → 이름이 내 계정인지 확인
+3. 프로필 및 설정 → API 키 → 새 키 생성 → 생성 → 복사
+4. 같은 화면에서 **사용자 이름** 확인
+
+- 키는 만들 때만 볼 수 있으니 안전한 곳에 보관합니다.
+- 새 키를 만들면 기존 키는 못 쓰게 됩니다. 다른 곳에서 쓰는 키가 있는지 먼저 확인합니다.
+- 관리자 계정으로 만들지 않습니다.
+
+사용자 이름 접두어는 전부 소문자이고, `ibm` 다음 글자는 소문자 L입니다.
+
+```text
+ibmlhapikey_
+```
+
+## 6. DBeaver 연결
 
 1. hosts를 바꿨다면 DBeaver 재시작
 2. 새 연결 → **PrestoDB** → 연결 방식 **URL** 선택
@@ -152,7 +186,7 @@ del C:\certs\presto.jks
 jdbc:presto://Presto호스트명:443?SSL=true&SSLTrustStorePath=C:/certs/presto.jks&SSLTrustStorePassword=changeit
 ```
 
-4. 사용자 이름/비밀번호: watsonx.data 콘솔 로그인 계정
+4. 사용자 이름/비밀번호: 5번 표의 값
 5. **드라이버 속성 탭의 SSL 항목은 비워 두기** (URL과 양쪽에 있으면 오류)
 
 ### 접속 확인
@@ -178,13 +212,14 @@ SHOW SCHEMAS FROM raw_iceberg;
 | `could not resolve host`, `UnknownHost` | hosts 등록 안 됨 또는 `.svc` 내부 주소 사용 → 1~2번 |
 | `JSON response ... 404 Not Found` | 콘솔 주소로 접속함 → 1번의 Presto 주소로 변경 |
 | `rejects tag type 45` | `SSLTrustStorePath`에 `.crt`를 넣음 → `.jks` 경로로 변경 |
-| `SSLTrustStorePassword is not allowed` | `SSL` 또는 `SSLTrustStorePath`가 비어 있음 → 5번 URL 그대로 사용 |
+| `SSLTrustStorePassword is not allowed` | `SSL` 또는 `SSLTrustStorePath`가 비어 있음 → 6번 URL 그대로 사용 |
 | `both in argument and url` | URL과 드라이버 속성에 같은 항목이 있음 → 드라이버 속성(연결 편집, Driver Settings 둘 다)에서 삭제하거나 새 연결로 만들기 |
 | `PKIX path building failed` | 다른 주소의 인증서를 씀 → 3~4번 다시. 그래도 같으면 아래 "CA 인증서 추가" |
 | `Hostname ... not verified` | 인증서와 접속 주소가 다름 → Presto호스트명으로 접속하고 3~4번 다시 |
 | `keystore password was incorrect` | `SSLTrustStorePassword` 값 확인 |
-| `401`, `Authentication failed` (DBeaver) | 계정 확인. 맞으면 담당자에게 Presto 엔진 접근 권한 확인 요청 |
-| `Access Denied` | 로그인은 성공. 카탈로그/테이블 권한 요청 |
+| `401`, `Unauthorized` (DBeaver) | 사용자 이름/비밀번호가 비었거나 틀림 → 5번 표대로 다시 입력 |
+| `AMSAccessDeniedException: cannot get token` | OpenShift 로그인 계정으로 비밀번호를 넣음 → 5번의 API 키 사용. API 키인데도 나오면 사용자 이름의 대소문자와 접두어 확인 |
+| `Access Denied: Cannot ...` | 로그인은 성공. 카탈로그/테이블 권한 요청 |
 | keytool에서 `지정된 경로를 찾을 수 없습니다` | `where /r "%LOCALAPPDATA%" keytool.exe` 또는 `where /r "C:\Program Files" keytool.exe`로 위치를 찾아 경로 수정 |
 | `alias <presto> already exists` | 4-1부터 다시 |
 
