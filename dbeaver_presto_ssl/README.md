@@ -9,7 +9,7 @@
 |---|---|---|
 | 1 | Presto 외부 주소 찾기 | `...-presto-svc.apps.도메인` 주소 확보 |
 | 2 | hosts 파일에 등록 | `curl` 결과가 JSON 또는 `Unauthorized` |
-| 3 | SSL 인증서 받기 | `C:\ssl.crt` |
+| 3 | SSL 인증서 받기 | `C:\certs\presto.crt` |
 | 4 | `presto.jks`로 변환 | `Certificate was added to keystore` |
 | 5 | DBeaver 연결 | `SHOW CATALOGS;` 성공 |
 
@@ -82,11 +82,20 @@ curl.exe -k https://Presto호스트명/v1/info
 
 ## 3. SSL 인증서 받기
 
-1. Chrome 또는 Edge에서 `https://Presto호스트명/v1/info` 열기
-2. 주소창 왼쪽 아이콘 → 인증서 보기 → 세부 정보 → 내보내기
-3. `C:\ssl.crt`로 저장 (C드라이브에 바로 저장되지 않으면 다른 곳에 저장한 뒤 이동)
+Presto 서버가 실제로 보내는 인증서를 명령으로 받아 저장합니다. 로그인은 필요 없습니다.
 
-메모장으로 열었을 때 아래 모양이면 정상입니다. 묶음이 2개 이상이어도 괜찮습니다.
+```bat
+mkdir C:\certs
+"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -J-Duser.language=en -printcert -rfc -sslserver Presto호스트명:443 > C:\certs\presto.crt
+```
+
+폴더가 이미 있다고 나오면 무시합니다. 저장된 내용을 확인합니다.
+
+```bat
+type C:\certs\presto.crt
+```
+
+아래 모양이면 정상입니다. 묶음이 2개 이상이어도 괜찮습니다.
 
 ```text
 -----BEGIN CERTIFICATE-----
@@ -94,29 +103,30 @@ curl.exe -k https://Presto호스트명/v1/info
 -----END CERTIFICATE-----
 ```
 
-파일 이름이 `ssl.crt.txt`로 저장되지 않았는지 확인합니다.
+다른 인증서와 헷갈리지 않게 주의합니다.
 
-```bat
-dir C:\ssl*
-```
+| 인증서 | 사용 |
+|---|---|
+| 위 명령으로 받은 것 | **O** |
+| OpenShift 경로 화면의 "대상 CA 인증서" | X (OpenShift가 내부에서 Presto를 확인할 때 쓰는 것) |
+| 인프라 관리자 / 인스턴스 세부사항의 인증서 | 외부 주소의 인증서와 다를 수 있어 위 명령을 권장 |
 
 ## 4. 인증서를 presto.jks로 변환
 
 DBeaver의 Presto 드라이버는 `.crt`를 바로 읽지 못해서 변환합니다.
 
-### 4-1. 폴더 만들기, 기존 파일 삭제
+### 4-1. 기존 파일 삭제
 
 ```bat
-mkdir C:\certs
 del C:\certs\presto.jks
 ```
 
-폴더가 이미 있다거나 파일을 찾을 수 없다고 나오면 무시합니다.
+파일을 찾을 수 없다고 나오면 무시합니다.
 
 ### 4-2. 변환
 
 ```bat
-"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -J-Duser.language=en -importcert -alias presto -file C:\ssl.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
+"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -J-Duser.language=en -importcert -alias presto -file C:\certs\presto.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
 ```
 
 `Certificate was added to keystore`가 나오면 성공입니다.
@@ -180,7 +190,7 @@ SHOW SCHEMAS FROM raw_iceberg;
 
 ### CA 인증서 추가
 
-`ssl.crt`에 BEGIN/END 묶음이 2개 있어도 4-2 명령은 첫 번째만 등록합니다.
+`presto.crt`에 BEGIN/END 묶음이 2개 있어도 4-2 명령은 첫 번째만 등록합니다.
 두 번째 묶음을 `C:\certs\presto-ca.crt`로 따로 저장한 뒤 실행합니다.
 
 ```bat
