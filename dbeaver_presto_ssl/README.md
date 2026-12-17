@@ -1,124 +1,192 @@
-# DBeaver에서 Presto(watsonx.data) SSL 연결
+# DBeaver에서 watsonx.data Presto 연결하기 (SSL)
 
-`C:\ssl.crt`를 DBeaver가 읽을 수 있는 `presto.jks`로 변환해 연결하는 방법입니다.
+업무 PC의 DBeaver에서 watsonx.data Presto 엔진에 SSL로 접속하는 순서입니다.
+명령은 모두 **명령 프롬프트(cmd)** 기준입니다. PowerShell에서는 그대로 동작하지 않는 명령이 있습니다.
 
-> 이 저장소에는 실제 인증서, `.jks` 파일, 호스트명, 계정을 올리지 마세요.
+> 이 저장소에는 실제 인증서, `.jks` 파일, 도메인, IP, 계정을 올리지 마세요.
 
-## 1. 폴더 만들기, 기존 파일 삭제
+| 순서 | 할 일 | 끝났는지 확인 |
+|---|---|---|
+| 1 | Presto 외부 주소 찾기 | `...-presto-svc.apps.도메인` 주소 확보 |
+| 2 | hosts 파일에 등록 | `curl` 결과가 JSON 또는 `Unauthorized` |
+| 3 | SSL 인증서 받기 | `C:\ssl.crt` |
+| 4 | `presto.jks`로 변환 | `Certificate was added to keystore` |
+| 5 | DBeaver 연결 | `SHOW CATALOGS;` 성공 |
 
-명령 프롬프트(cmd)에서 실행합니다. PowerShell에서는 2번 명령이 그대로 동작하지 않습니다.
+인증서는 접속할 Presto 주소의 것이어야 하므로 주소(1~2)를 먼저 확인합니다.
+
+아래에서 `Presto호스트명`은 1번에서 찾은 주소로 바꿔 씁니다.
+
+---
+
+## 1. Presto 외부 주소 찾기
+
+OpenShift 콘솔에서 확인합니다.
+
+1. `https://console-openshift-console.apps.도메인` 접속
+2. 네트워킹 → **경로(Routes)** → 프로젝트를 "모든 프로젝트"로 변경
+3. `presto`로 검색
+4. **위치** 열의 주소에서 `https://`와 뒤의 `/`를 뺀 부분이 Presto호스트명
+
+비슷한 주소가 많으니 구분합니다.
+
+| 주소 | 용도 | DBeaver에서 사용 |
+|---|---|---|
+| `...-presto-svc.apps.도메인` (경로의 위치) | Presto 외부 주소 | **O** |
+| watsonx.data 인스턴스 세부사항의 호스트 | 콘솔 주소 | X (404 발생) |
+| 엔진 세부정보의 `....svc` 주소 | 클러스터 내부 전용 | X (호스트를 찾을 수 없음) |
+| `:6443` 주소 | OpenShift API | X |
+
+경로에 Presto가 없으면 담당자에게 Presto 엔진의 외부용 Route 생성을 요청합니다.
+
+## 2. hosts 파일에 Presto 주소 등록
+
+사내 DNS에 없는 주소라서 PC에 직접 등록합니다. 콘솔 주소와 같은 IP를 씁니다.
+
+### 2-1. 콘솔 주소의 IP 확인
+
+붙여넣고 Enter → `URL:`이 나오면 watsonx.data 콘솔 주소를 `https://`까지 전부 붙여넣습니다.
+
+```bat
+powershell -NoProfile -Command "$u=[uri](Read-Host 'URL').Trim(); 'HOST  : '+$u.Host; 'PROXY : '+[Net.WebRequest]::GetSystemWebProxy().GetProxy($u); 'IP    : '+([Net.Dns]::GetHostAddresses($u.Host) -join ', ')"
+```
+
+hosts 파일에 콘솔 주소가 이미 있으면 그 줄의 IP를 쓰면 됩니다.
+
+### 2-2. hosts 수정
+
+메모장을 **관리자 권한으로 실행** → `C:\Windows\System32\drivers\etc\hosts` 열기(파일 형식: 모든 파일) → 맨 아래에 한 줄 추가 후 저장
+
+```text
+콘솔의_IP    Presto호스트명
+```
+
+`https://`와 포트는 넣지 않습니다. `nslookup`은 hosts 파일을 보지 않으므로 확인은 2-3으로 합니다.
+
+### 2-3. 확인
+
+```bat
+curl.exe -k https://Presto호스트명/v1/info
+```
+
+| 결과 | 의미 |
+|---|---|
+| `nodeVersion`이 든 JSON | 정상 |
+| `Unauthorized` (401) | 정상. 계정 없이 호출해서 나오는 응답 |
+| `could not resolve host` | hosts에 저장되지 않았거나 주소 오타 |
+| `404` | Presto 주소가 아님. 1번 다시 확인 |
+| `503` | 경로 주소가 틀렸거나 Presto 엔진이 꺼져 있음 |
+| 시간 초과 | 네트워크 차단. 담당자에게 문의 |
+
+`-k`는 인증서 검증을 건너뛰는 확인용 옵션입니다. 이 명령에 계정은 넣지 않습니다.
+
+## 3. SSL 인증서 받기
+
+1. Chrome 또는 Edge에서 `https://Presto호스트명/v1/info` 열기
+2. 주소창 왼쪽 아이콘 → 인증서 보기 → 세부 정보 → 내보내기
+3. `C:\ssl.crt`로 저장 (C드라이브에 바로 저장되지 않으면 다른 곳에 저장한 뒤 이동)
+
+메모장으로 열었을 때 아래 모양이면 정상입니다. 묶음이 2개 이상이어도 괜찮습니다.
+
+```text
+-----BEGIN CERTIFICATE-----
+...
+-----END CERTIFICATE-----
+```
+
+파일 이름이 `ssl.crt.txt`로 저장되지 않았는지 확인합니다.
+
+```bat
+dir C:\ssl*
+```
+
+## 4. 인증서를 presto.jks로 변환
+
+DBeaver의 Presto 드라이버는 `.crt`를 바로 읽지 못해서 변환합니다.
+
+### 4-1. 폴더 만들기, 기존 파일 삭제
 
 ```bat
 mkdir C:\certs
 del C:\certs\presto.jks
 ```
 
-폴더가 이미 있다거나 파일을 찾을 수 없다고 나오면 무시하고 넘어갑니다.
+폴더가 이미 있다거나 파일을 찾을 수 없다고 나오면 무시합니다.
 
-## 2. 인증서 변환
-
-```bat
-"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -importcert -alias presto -file C:\ssl.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
-```
-
-"인증서가 키 저장소에 추가되었습니다"가 나오면 성공입니다.
-
-`presto.jks`는 메모장으로 열면 글자가 깨져 보이는 게 정상입니다. 열어서 저장하면 손상되니 열지 마세요.
-
-## 3. 등록 확인
+### 4-2. 변환
 
 ```bat
-"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -list -v -keystore C:\certs\presto.jks -storepass changeit
+"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -J-Duser.language=en -importcert -alias presto -file C:\ssl.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
 ```
 
-소유자(Owner)에 Presto 호스트명이 보이는지 확인합니다.
+`Certificate was added to keystore`가 나오면 성공입니다.
 
-## 4. DBeaver 드라이버 속성
+### 4-3. 확인 (선택)
 
-연결 우클릭 → 연결 편집 → 드라이버 속성(Driver properties)
+```bat
+"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -J-Duser.language=en -list -keystore C:\certs\presto.jks -storepass changeit
+```
 
-| 속성 | 값 |
-|---|---|
-| `SSL` | `true` |
-| `SSLTrustStorePath` | `C:/certs/presto.jks` |
-| `SSLTrustStorePassword` | `changeit` |
+`presto, ..., trustedCertEntry`가 보이면 정상입니다.
 
-복사용:
+- `presto.jks`는 메모장으로 열면 깨져 보이는 게 정상입니다. 열어서 저장하면 손상되니 열지 마세요.
+- `-J-Duser.language=en`은 한국어 메시지 출력 중 나는 오류(`IllegalFormatConversionException`)를 피하려고 넣었습니다.
+
+## 5. DBeaver 연결
+
+1. hosts를 바꿨다면 DBeaver 재시작
+2. 새 연결 → **PrestoDB** → 연결 방식 **URL** 선택
+3. 아래 URL 입력
 
 ```text
-C:/certs/presto.jks
+jdbc:presto://Presto호스트명:443?SSL=true&SSLTrustStorePath=C:/certs/presto.jks&SSLTrustStorePassword=changeit
 ```
 
-```text
-changeit
+4. 사용자 이름/비밀번호: watsonx.data 콘솔 로그인 계정
+5. **드라이버 속성 탭의 SSL 항목은 비워 두기** (URL과 양쪽에 있으면 오류)
+
+### 접속 확인
+
+연결 테스트가 성공으로 나와도 실제로는 접속되지 않은 경우가 있습니다. SQL 편집기에서 쿼리가 실행되어야 접속된 것입니다.
+
+```sql
+SHOW CATALOGS;
 ```
 
-호스트는 IP가 아니라 인증서에 적힌 호스트명을 넣고 Test Connection을 누릅니다.
-
-## 5. 호스트를 찾을 수 없다고 나올 때 (`could not resolve host`, `unknown host`)
-
-### 5-1. 주소의 IP와 프록시 확인
-
-cmd에 그대로 붙여넣고 Enter를 누릅니다. `URL:`이 나오면 브라우저 주소창의 watsonx.data 콘솔 주소를 `https://`까지 전부 붙여넣습니다.
-
-```bat
-powershell -NoProfile -Command "$u=[uri](Read-Host 'URL').Trim(); 'HOST  : '+$u.Host; 'PROXY : '+[Net.WebRequest]::GetSystemWebProxy().GetProxy($u); 'IP    : '+([Net.Dns]::GetHostAddresses($u.Host) -join ', ')"
+```sql
+SHOW SCHEMAS FROM raw_iceberg;
 ```
 
-| 결과 | 다음 단계 |
+카탈로그는 URL에 넣지 않아도 됩니다. 넣으려면 포트 뒤에 `/카탈로그`를 붙입니다. (`...:443/raw_iceberg?SSL=true&...`)
+
+---
+
+## 오류별 조치
+
+| 오류 | 원인과 조치 |
 |---|---|
-| `IP`에 값이 나옴 | 5-2로 진행 |
-| `IP`는 오류, `PROXY`가 입력한 주소와 다름 | 브라우저가 프록시로 접속 중. 담당자에게 IP 요청 |
-| `IP`는 오류, `PROXY`가 입력한 주소와 같음 | 브라우저와 cmd가 같은 PC(또는 같은 VDI)에서 실행 중인지 확인 |
-
-같은 명령에 Presto 주소를 넣으면 Presto 주소가 조회되는지도 확인할 수 있습니다.
-
-### 5-2. hosts 파일에 Presto 주소 등록
-
-같은 클러스터의 `apps` 주소는 보통 같은 IP를 씁니다. 메모장을 관리자 권한으로 실행해 `C:\Windows\System32\drivers\etc\hosts` 맨 아래에 추가합니다.
-
-```text
-콘솔의_IP    Presto호스트명
-```
-
-내 PC에만 적용되는 임시 방법입니다. 안 되면 추가한 줄을 지우고 담당자에게 DNS 등록을 요청합니다.
-
-### 5-3. Presto 주소가 맞는지 확인
-
-```bat
-curl.exe -k https://Presto호스트명/v1/info
-```
-
-`nodeVersion`이 든 JSON이 나오면 정상입니다.
-
-Presto 외부 주소는 OpenShift 콘솔의 네트워킹 → 경로에서 Presto 서비스의 "위치"에 있습니다. `.svc`로 끝나는 주소는 클러스터 내부용이라 PC에서 쓸 수 없습니다.
-
-## 안 될 때
-
-| 증상 | 조치 |
-|---|---|
-| `rejects tag type 45` | `SSLTrustStorePath`에 `.crt`를 넣은 것. `.jks` 경로로 변경 |
-| `PKIX path building failed` | 아래 "CA 인증서 추가" 실행. 그래도 같으면 접속하는 Presto 호스트/포트의 인증서가 맞는지 확인 |
-| `No subject alternative names`, `No name matching` | IP 대신 인증서에 적힌 호스트명으로 접속 |
+| `could not resolve host`, `UnknownHost` | hosts 등록 안 됨 또는 `.svc` 내부 주소 사용 → 1~2번 |
+| `JSON response ... 404 Not Found` | 콘솔 주소로 접속함 → 1번의 Presto 주소로 변경 |
+| `rejects tag type 45` | `SSLTrustStorePath`에 `.crt`를 넣음 → `.jks` 경로로 변경 |
+| `SSLTrustStorePassword is not allowed` | `SSL` 또는 `SSLTrustStorePath`가 비어 있음 → 5번 URL 그대로 사용 |
+| `both in argument and url` | URL과 드라이버 속성에 같은 항목이 있음 → 드라이버 속성(연결 편집, Driver Settings 둘 다)에서 삭제하거나 새 연결로 만들기 |
+| `PKIX path building failed` | 다른 주소의 인증서를 씀 → 3~4번 다시. 그래도 같으면 아래 "CA 인증서 추가" |
+| `Hostname ... not verified` | 인증서와 접속 주소가 다름 → Presto호스트명으로 접속하고 3~4번 다시 |
 | `keystore password was incorrect` | `SSLTrustStorePassword` 값 확인 |
-| `401`, `Authentication failed` | SSL은 통과. 계정 확인 |
-| `지정된 경로를 찾을 수 없습니다` | `where /r "%LOCALAPPDATA%" keytool.exe` 또는 `where /r "C:\Program Files" keytool.exe`로 위치를 찾아 경로 수정 |
-| `ssl.crt`를 찾을 수 없음 | `dir C:\ssl*`로 실제 이름 확인 (`ssl.crt.txt`일 수 있음) |
-| `alias <presto> already exists` | 아래 "처음부터 다시" 실행 |
+| `401`, `Authentication failed` (DBeaver) | 계정 확인. 맞으면 담당자에게 Presto 엔진 접근 권한 확인 요청 |
+| `Access Denied` | 로그인은 성공. 카탈로그/테이블 권한 요청 |
+| keytool에서 `지정된 경로를 찾을 수 없습니다` | `where /r "%LOCALAPPDATA%" keytool.exe` 또는 `where /r "C:\Program Files" keytool.exe`로 위치를 찾아 경로 수정 |
+| `alias <presto> already exists` | 4-1부터 다시 |
 
 ### CA 인증서 추가
 
-`ssl.crt`에 BEGIN/END 묶음이 2개 있어도 2번 명령은 첫 번째만 등록합니다.
+`ssl.crt`에 BEGIN/END 묶음이 2개 있어도 4-2 명령은 첫 번째만 등록합니다.
 두 번째 묶음을 `C:\certs\presto-ca.crt`로 따로 저장한 뒤 실행합니다.
 
 ```bat
-"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -importcert -alias presto-ca -file C:\certs\presto-ca.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
+"C:\Users\USER\AppData\Local\DBeaver\jre\bin\keytool.exe" -J-Duser.language=en -importcert -alias presto-ca -file C:\certs\presto-ca.crt -keystore C:\certs\presto.jks -storepass changeit -noprompt
 ```
 
-### 처음부터 다시
+### 서버 인증서가 갱신됐을 때
 
-```bat
-del C:\certs\presto.jks
-```
-
-삭제 후 2번부터 다시 실행합니다. 서버 인증서가 갱신됐을 때도 새 `ssl.crt`로 똑같이 합니다.
+3번부터 다시 합니다.

@@ -7,4 +7,4 @@
 | [`bronze_ddl`](bronze_ddl) | Bronze 설계 엑셀 데이터타입 검증 + Iceberg DDL 생성 Langflow 컴포넌트 |
 | [`veeva_vault_api`](veeva_vault_api) | Veeva Vault 연동 API 5개 정리 (기능, 연동 방법, 제약사항) |
 | [`메모장`](메모장) | 복사해서 쓰는 SQL 모음 (Azure SQL 테이블/컬럼 메타데이터 조회) |
-| [`dbeaver_presto_ssl`](dbeaver_presto_ssl) | DBeaver에서 Presto(watsonx.data) SSL 연결하기 (인증서 변환 명령, 드라이버 속성) |
+| [`dbeaver_presto_ssl`](dbeaver_presto_ssl) | DBeaver에서 Presto(watsonx.data) SSL 연결하기 (주소 찾기, hosts 등록, 인증서 변환, 연결 URL, 오류별 조치) |
