@@ -3,34 +3,47 @@
 업무 PC의 DBeaver에서 watsonx.data Presto 엔진에 SSL로 접속하는 순서입니다.
 명령은 모두 **명령 프롬프트(cmd)** 기준입니다. PowerShell에서는 그대로 동작하지 않는 명령이 있습니다.
 
-## 0. 먼저 값 채우기
+## 0. 값 입력 (여기만 고치면 됨)
 
-이 문서의 `{...}` 표시는 아래 값으로 **찾아 바꾸기** 하면 됩니다(메모장/VS Code에서 `Ctrl+H`). 한 번 바꾸면 문서 전체의 명령을 그대로 복사해 쓸 수 있습니다.
+아래 블록의 `여기에_입력`만 실제 값으로 바꿔 두세요. 나머지 명령은 이 값을 그대로 가져다 쓰므로 고칠 필요가 없습니다.
 
-| 표시 | 뜻 | 예시 모양 | 값 |
-|---|---|---|---|
-| `{PRESTO_HOST}` | Presto 엔진 외부 주소 (1번에서 확인) | `ibm-lh-lakehouse-presto802-presto-svc-....apps.xxx.도메인` | |
-| `{CONSOLE_HOST}` | watsonx.data 콘솔 주소 | `cpd-....apps.xxx.도메인` | |
-| `{CONSOLE_IP}` | 콘솔 주소의 IP (2-1에서 확인) | `10.x.x.x` | |
-| `{OCP_CONSOLE}` | OpenShift 콘솔 주소 | `console-openshift-console.apps.xxx.도메인` | |
-| `{DOMAIN}` | 회사 도메인 (프록시 우회용) | `도메인.com` | |
-| `{CATALOG}` | 주로 쓰는 카탈로그 | `iceberg`, `raw_iceberg` | |
+```bat
+set PRESTO_HOST=여기에_입력
+set CONSOLE_HOST=여기에_입력
+set CONSOLE_IP=여기에_입력
+set DOMAIN=여기에_입력
+set OCP_CONSOLE=여기에_입력
+```
 
-- 주소에는 `https://`와 끝의 `/`를 넣지 않습니다.
-- **엔진이 여러 개면 엔진마다 `{PRESTO_HOST}`가 다르고, 인증서(3~4번)도 엔진마다 따로** 받아야 합니다. 이때는 파일 이름도 `presto802.jks`처럼 나눠 둡니다.
+| 이름 | 뜻 | 예시 모양 |
+|---|---|---|
+| `PRESTO_HOST` | Presto 엔진 외부 주소 (1번에서 확인) | `ibm-lh-lakehouse-presto802-presto-svc-....apps.xxx.도메인` |
+| `CONSOLE_HOST` | watsonx.data 콘솔 주소 | `cpd-....apps.xxx.도메인` |
+| `CONSOLE_IP` | 콘솔 주소의 IP (2-1에서 확인) | `10.x.x.x` |
+| `DOMAIN` | 회사 도메인 (프록시 우회용) | `도메인.com` |
+| `OCP_CONSOLE` | OpenShift 콘솔 주소 | `console-openshift-console.apps.xxx.도메인` |
 
-> 이 문서의 원본은 공개 repo에 있습니다. 실제 값을 채운 파일은 공개 repo에 올리지 말고 사내에서만 공유하세요. 인증서, `.jks` 파일, 계정, API 키는 어디에도 공유하지 않습니다.
+**사용법**
+
+1. cmd 창을 열고 위 블록을 통째로 붙여넣고 Enter
+2. 그다음부터 아래 명령들을 **같은 cmd 창에서** 그대로 복사해 실행
+3. cmd 창을 닫았다가 새로 열면 1번부터 다시 (값은 창을 닫으면 사라짐)
+
+- `=` 앞뒤에 띄어쓰기를 넣지 않습니다. `https://`, 끝의 `/`, 따옴표도 넣지 않습니다.
+- 엔진이 여러 개면 `PRESTO_HOST`만 바꿔서 2~4번과 7번을 다시 합니다. 인증서는 엔진마다 따로 받아야 합니다.
+
+> 원본은 공개 repo에 있습니다. 실제 값을 넣은 파일은 공개 repo에 올리지 말고 사내에서만 공유하세요. 인증서, `.jks` 파일, 계정, API 키는 어디에도 공유하지 않습니다.
 
 ## 순서
 
 | 순서 | 할 일 | 끝났는지 확인 |
 |---|---|---|
-| 1 | Presto 외부 주소 찾기 | `{PRESTO_HOST}` 확보 |
+| 1 | Presto 외부 주소 찾기 | `PRESTO_HOST` 확보 |
 | 2 | hosts 파일에 등록 | `curl` 결과가 JSON 또는 `Unauthorized` |
 | 3 | SSL 인증서 받기 | `C:\certs\presto.crt` |
 | 4 | `presto.jks`로 변환 | `Certificate was added to keystore` |
 | 5 | 로그인 방식 확인, API 키 만들기 | 사용자 이름과 API 키 확보 |
-| 6 | DBeaver 프록시 예외 등록 | 프록시 우회 목록에 `*.{DOMAIN}` 추가 |
+| 6 | DBeaver 프록시 예외 등록 | 프록시 우회 목록에 회사 도메인 추가 |
 | 7 | DBeaver 연결 (**PrestoDB** 드라이버) | `SHOW CATALOGS;` 성공, 카탈로그 → 스키마 트리 표시 |
 
 인증서는 접속할 Presto 주소의 것이어야 하므로 주소(1~2)를 먼저 확인합니다.
@@ -41,11 +54,11 @@
 
 OpenShift 콘솔에서 확인합니다. watsonx.data 콘솔이 아니라 OpenShift 콘솔입니다.
 
-1. `https://{OCP_CONSOLE}` 접속 (왼쪽 메뉴가 홈, 워크로드, 네트워킹, 스토리지... 인 화면)
+1. 0번에 입력한 `OCP_CONSOLE` 주소로 접속 (왼쪽 메뉴가 홈, 워크로드, 네트워킹, 스토리지... 인 화면)
 2. 왼쪽 위 화면 전환이 **관리자(Administrator)** 인지 확인
 3. **네트워킹 → 경로(Routes)** → 위쪽 프로젝트를 **"모든 프로젝트"** 로 변경
 4. 검색창에 `presto` 입력
-5. 쓰려는 엔진 이름(예: presto802)의 **위치** 열 주소에서 `https://`와 뒤의 `/`를 뺀 부분이 `{PRESTO_HOST}`
+5. 쓰려는 엔진 이름(예: presto802)의 **위치** 열 주소에서 `https://`와 뒤의 `/`를 뺀 부분이 `PRESTO_HOST` → 0번 블록에 입력
 
 비슷한 주소가 많으니 구분합니다.
 
@@ -65,25 +78,27 @@ OpenShift 콘솔에서 확인합니다. watsonx.data 콘솔이 아니라 OpenShi
 ### 2-1. 콘솔 주소의 IP 확인
 
 ```bat
-powershell -NoProfile -Command "[Net.Dns]::GetHostAddresses('{CONSOLE_HOST}') -join ', '"
+powershell -NoProfile -Command "[Net.Dns]::GetHostAddresses('%CONSOLE_HOST%') -join ', '"
 ```
 
-나온 IP가 `{CONSOLE_IP}`입니다. hosts 파일에 콘솔 주소가 이미 있으면 그 줄의 IP를 써도 됩니다.
+나온 IP를 0번 블록의 `CONSOLE_IP`에 넣고, 블록을 다시 붙여넣습니다. hosts 파일에 콘솔 주소가 이미 있으면 그 줄의 IP를 써도 됩니다.
 
 ### 2-2. hosts 수정
 
-메모장을 **관리자 권한으로 실행** → `C:\Windows\System32\drivers\etc\hosts` 열기(파일 형식: 모든 파일) → 맨 아래에 한 줄 추가 후 저장
+먼저 추가할 한 줄을 출력합니다.
 
-```text
-{CONSOLE_IP}    {PRESTO_HOST}
+```bat
+echo %CONSOLE_IP%    %PRESTO_HOST%
 ```
+
+메모장을 **관리자 권한으로 실행** → `C:\Windows\System32\drivers\etc\hosts` 열기(파일 형식: 모든 파일) → 출력된 줄을 맨 아래에 붙여넣고 저장
 
 엔진이 여러 개면 엔진마다 한 줄씩 추가합니다(IP는 같음). `nslookup`은 hosts 파일을 보지 않으므로 확인은 2-3으로 합니다.
 
 ### 2-3. 확인
 
 ```bat
-curl.exe -k https://{PRESTO_HOST}/v1/info
+curl.exe -k https://%PRESTO_HOST%/v1/info
 ```
 
 | 결과 | 의미 |
@@ -103,7 +118,7 @@ Presto 서버가 실제로 보내는 인증서를 명령으로 받아 저장합�
 
 ```bat
 mkdir C:\certs
-"%LOCALAPPDATA%\DBeaver\jre\bin\keytool.exe" -J-Duser.language=en -printcert -rfc -sslserver {PRESTO_HOST}:443 > C:\certs\presto.crt
+"%LOCALAPPDATA%\DBeaver\jre\bin\keytool.exe" -J-Duser.language=en -printcert -rfc -sslserver %PRESTO_HOST%:443 > C:\certs\presto.crt
 ```
 
 폴더가 이미 있다고 나오면 무시합니다. `지정된 경로를 찾을 수 없습니다`가 나오면 맨 아래 오류표의 keytool 항목을 봅니다. 저장된 내용을 확인합니다.
@@ -172,10 +187,10 @@ OpenShift 로그인 계정은 콘솔에서는 쿼리가 되어도 DBeaver에서 
 
 ### API 키 만들기 (OpenShift 로그인 계정)
 
-1. 아래 주소를 **내 계정**으로 열기
+1. 아래 명령으로 나온 주소를 브라우저에서 **내 계정**으로 열기
 
-   ```text
-   https://{CONSOLE_HOST}/zen/
+   ```bat
+   echo https://%CONSOLE_HOST%/zen/
    ```
 
 2. 오른쪽 위 사람 아이콘 → 이름이 내 계정인지 확인
@@ -198,10 +213,10 @@ ibmlhapikey_
 
 1. DBeaver 메뉴 **창(Window) → 환경설정(Preferences)**
 2. **연결(Connections) → 네트워크 연결(Network Connections)**
-3. **프록시 우회(Proxy bypass)** 에 호스트 추가
+3. **프록시 우회(Proxy bypass)** 에 아래 명령으로 나온 값 추가
 
-```text
-*.{DOMAIN}
+```bat
+echo *.%DOMAIN%
 ```
 
 4. 적용 후 DBeaver 재시작
@@ -212,11 +227,13 @@ ibmlhapikey_
 2. 새 연결 → **PrestoDB** → 연결 방식 **URL** 선택
    - 목록에 비슷한 **PrestoSQL**(또는 Presto)도 있으니 주의합니다. PrestoSQL로 만들면 접속은 되지만 카탈로그 → 스키마 트리가 나오지 않고 `call_center`, `catalog_page` 같은 샘플(TPC-DS) 테이블만 펼쳐집니다.
    - 이미 PrestoSQL로 만들었다면 고치지 말고 **PrestoDB로 새 연결**을 만듭니다.
-3. 아래 URL 입력
+3. 아래 명령으로 나온 URL 입력
 
-```text
-jdbc:presto://{PRESTO_HOST}:443?SSL=true&SSLTrustStorePath=C:/certs/presto.jks&SSLTrustStorePassword=changeit
+```bat
+echo jdbc:presto://%PRESTO_HOST%:443?SSL=true^&SSLTrustStorePath=C:/certs/presto.jks^&SSLTrustStorePassword=changeit
 ```
+
+`^`는 cmd에서 `&`를 출력하기 위한 표시라 결과에는 나오지 않습니다.
 
 4. 사용자 이름/비밀번호: 5번 표의 값
 5. **드라이버 속성 탭의 SSL 항목은 비워 두기** (URL과 양쪽에 있으면 오류)
@@ -231,10 +248,10 @@ SHOW CATALOGS;
 ```
 
 ```sql
-SHOW SCHEMAS FROM {CATALOG};
+SHOW SCHEMAS FROM iceberg;
 ```
 
-`{CATALOG}`가 목록에 없으면 그 엔진에 카탈로그가 연결되지 않은 것입니다. watsonx.data 콘솔 인프라 관리 프로그램에서 엔진에 연결된 카탈로그를 확인합니다.
+쓰려는 카탈로그(예: `iceberg`)가 목록에 없으면 그 엔진에 카탈로그가 연결되지 않은 것입니다. watsonx.data 콘솔 인프라 관리 프로그램에서 엔진에 연결된 카탈로그를 확인합니다.
 
 ---
 
@@ -250,7 +267,7 @@ SHOW SCHEMAS FROM {CATALOG};
 | `SSLTrustStorePassword is not allowed` | `SSL` 또는 `SSLTrustStorePath`가 비어 있음 → 7번 URL 그대로 사용 |
 | `both in argument and url` | URL과 드라이버 속성에 같은 항목이 있음 → 드라이버 속성(연결 편집, Driver Settings 둘 다)에서 삭제하거나 새 연결로 만들기 |
 | `PKIX path building failed` | 다른 엔진·주소의 인증서를 씀 → 3~4번 다시. 그래도 같으면 아래 "CA 인증서 추가" |
-| `Hostname ... not verified` | 인증서와 접속 주소가 다름 → `{PRESTO_HOST}`로 접속하고 3~4번 다시 |
+| `Hostname ... not verified` | 인증서와 접속 주소가 다름 → `PRESTO_HOST` 주소로 접속하고 3~4번 다시 |
 | `keystore password was incorrect` | `SSLTrustStorePassword` 값 확인 |
 | `401`, `Unauthorized` (DBeaver) | 사용자 이름/비밀번호가 비었거나 틀림 → 5번 표대로 다시 입력 |
 | `AMSAccessDeniedException: cannot get token` | OpenShift 로그인 계정으로 비밀번호를 넣음 → 5번의 API 키 사용. API 키인데도 나오면 사용자 이름의 대소문자와 접두어 확인 |
