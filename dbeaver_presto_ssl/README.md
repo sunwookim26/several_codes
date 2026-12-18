@@ -12,7 +12,8 @@
 | 3 | SSL 인증서 받기 | `C:\certs\presto.crt` |
 | 4 | `presto.jks`로 변환 | `Certificate was added to keystore` |
 | 5 | 로그인 방식 확인, API 키 만들기 | 사용자 이름과 API 키 확보 (OpenShift 로그인 계정만) |
-| 6 | DBeaver 연결 | `SHOW CATALOGS;` 성공 |
+| 6 | DBeaver 프록시 예외 등록 | 프록시 우회 목록에 `*.도메인` 추가 |
+| 7 | DBeaver 연결 (**PrestoDB** 드라이버) | `SHOW CATALOGS;` 성공, 카탈로그 → 스키마 트리 표시 |
 
 인증서는 접속할 Presto 주소의 것이어야 하므로 주소(1~2)를 먼저 확인합니다.
 
@@ -76,7 +77,7 @@ curl.exe -k https://Presto호스트명/v1/info
 | `Unauthorized` (401) | 정상. 계정 없이 호출해서 나오는 응답 |
 | `could not resolve host` | hosts에 저장되지 않았거나 주소 오타 |
 | `404` | Presto 주소가 아님. 1번 다시 확인 |
-| `503` | 경로 주소가 틀렸거나 Presto 엔진이 꺼져 있음 |
+| `503` | 경로 주소가 틀렸거나 Presto 엔진이 꺼져 있음. DBeaver에서만 나면 6번(프록시) |
 | 시간 초과 | 네트워크 차단. 담당자에게 문의 |
 
 `-k`는 인증서 검증을 건너뛰는 확인용 옵션입니다. 이 명령에 계정은 넣지 않습니다.
@@ -176,10 +177,26 @@ OpenShift 로그인 계정은 콘솔에서는 쿼리가 되어도 DBeaver에서 
 ibmlhapikey_
 ```
 
-## 6. DBeaver 연결
+## 6. DBeaver 프록시 예외 등록
+
+회사 프록시를 거치면 내부 주소로 가는 쿼리가 막혀 오류가 납니다. 연결 테스트는 성공하는데, 카탈로그 목록을 펼치거나 쿼리를 실행할 때 `Error starting query at ... JSON response ... 503 Service Unavailable`가 나면 이 경우입니다.
+
+1. DBeaver 메뉴 **창(Window) → 환경설정(Preferences)**
+2. **연결(Connections) → 네트워크 연결(Network Connections)**
+3. **프록시 우회(Proxy bypass)** 에 호스트 추가
+
+```text
+*.도메인
+```
+
+`도메인`은 Presto호스트명의 회사 도메인 부분입니다(예: `presto-svc.apps.xxx.도메인`이면 `*.도메인`). 적용 후 DBeaver를 재시작합니다.
+
+## 7. DBeaver 연결
 
 1. hosts를 바꿨다면 DBeaver 재시작
 2. 새 연결 → **PrestoDB** → 연결 방식 **URL** 선택
+   - 목록에 비슷한 **PrestoSQL**(또는 Presto)도 있으니 주의합니다. PrestoSQL로 만들면 접속은 되지만 카탈로그 → 스키마 트리가 나오지 않고 `call_center`, `catalog_page` 같은 샘플(TPC-DS) 테이블만 잔뜩 펼쳐집니다.
+   - 이미 PrestoSQL로 만들었다면 고치지 말고 **PrestoDB로 새 연결**을 만듭니다.
 3. 아래 URL 입력
 
 ```text
@@ -210,9 +227,11 @@ SHOW SCHEMAS FROM raw_iceberg;
 | 오류 | 원인과 조치 |
 |---|---|
 | `could not resolve host`, `UnknownHost` | hosts 등록 안 됨 또는 `.svc` 내부 주소 사용 → 1~2번 |
+| 연결은 되는데 펼치거나 쿼리할 때 `Error starting query ... 503 Service Unavailable` | 회사 프록시를 거침 → 6번 프록시 우회 등록 후 DBeaver 재시작 |
+| 카탈로그 트리 없이 `call_center`, `catalog_page` 등 샘플 테이블만 보임 | PrestoSQL 드라이버로 만든 연결 → 7번처럼 **PrestoDB**로 새 연결 |
 | `JSON response ... 404 Not Found` | 콘솔 주소로 접속함 → 1번의 Presto 주소로 변경 |
 | `rejects tag type 45` | `SSLTrustStorePath`에 `.crt`를 넣음 → `.jks` 경로로 변경 |
-| `SSLTrustStorePassword is not allowed` | `SSL` 또는 `SSLTrustStorePath`가 비어 있음 → 6번 URL 그대로 사용 |
+| `SSLTrustStorePassword is not allowed` | `SSL` 또는 `SSLTrustStorePath`가 비어 있음 → 7번 URL 그대로 사용 |
 | `both in argument and url` | URL과 드라이버 속성에 같은 항목이 있음 → 드라이버 속성(연결 편집, Driver Settings 둘 다)에서 삭제하거나 새 연결로 만들기 |
 | `PKIX path building failed` | 다른 주소의 인증서를 씀 → 3~4번 다시. 그래도 같으면 아래 "CA 인증서 추가" |
 | `Hostname ... not verified` | 인증서와 접속 주소가 다름 → Presto호스트명으로 접속하고 3~4번 다시 |
