@@ -7,6 +7,10 @@ VEEVA_API_VER='v23.3'
 VEEVA_USER='여기에_아이디'
 VEEVA_PASSWORD='여기에_비밀번호'      # 작은따옴표 안에 그대로. 비밀번호에 ' 가 있으면 '"'"' 로 바꿔 씀
 
+# 프록시를 써야 하면 아래 두 줄 맨 앞의 # 을 지우고 주소:포트를 넣음 (없으면 그대로 둠)
+# export HTTPS_PROXY='http://프록시주소:포트'
+# export HTTP_PROXY='http://프록시주소:포트'
+
 VEEVA_API_VER="${VEEVA_API_VER:-v23.3}"
 for v in VEEVA_HOST VEEVA_USER VEEVA_PASSWORD; do
   if [ -z "${!v:-}" ]; then echo "환경 변수 $v 가 비어 있음"; exit 1; fi
