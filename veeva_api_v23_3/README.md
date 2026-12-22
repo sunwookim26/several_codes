@@ -5,6 +5,8 @@
 
 원문: https://general.veevavault.dev/vault-api/api-reference/23.3
 
+응답이 길어 Peek으로 보기 어려울 때: [응답_저장_조회.md](응답_저장_조회.md) (Iceberg에 저장 후 DBeaver SQL로 조회)
+
 ## 한눈에 보기
 
 | 구분 | API | 메서드 · 경로 | 용도 |
