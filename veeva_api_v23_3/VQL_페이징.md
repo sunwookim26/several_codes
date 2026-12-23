@@ -50,13 +50,15 @@ ETL 첫 Presto 노드에서 information_schema로 VQL을 만드는 경우에는 
 첫 호출은 `/query`로, 두 번째부터는 응답의 `next_page` 주소로 보냅니다. URL 칸의 **Use expression을 켜고** 아래를 넣습니다.
 
 ```
-ITERATION == 1 ? "https://(Vault 주소)/api/v23.3/query" : "https://(Vault 주소)" + RESPONSE_BODY.responseDetails.next_page
+ITERATION > 0 ? "https://(Vault 주소)" + RESPONSE_BODY.responseDetails.next_page : "https://(Vault 주소)/api/v23.3/query"
 ```
 
 - `(Vault 주소)`는 실제 호스트로 바꿉니다 (지금 URL에서 `/api/v23.3/query`를 뺀 앞부분).
 - 주소 글자는 큰따옴표로 감싸고, `ITERATION`과 `RESPONSE_BODY...`는 따옴표 없이 씁니다.
 - `next_page`는 `/api/v23.3/query/...`처럼 경로만 오므로 앞에 호스트를 붙입니다.
-- `ITERATION`은 예시 이름입니다. 식 편집기의 Built-in variables에서 반복 번호 변수의 실제 이름을 골라 바꿉니다.
+- `ITERATION`은 식 편집기의 Built-in variables에서 골라 넣습니다. 첫 호출이 0번입니다 (오류 메시지에 `request 0`).
+- 첫 호출 주소를 "그 밖의 경우" 쪽에 둡니다. 첫 호출에서 ITERATION이 0이든 아직 값이 없든 첫 주소로 갑니다.
+- **Use expression을 켜지 않으면** 식이 글자 그대로 주소가 되어 `URL defined in request 0 is invalid` 오류가 납니다.
 - Method는 POST 그대로 둡니다.
 
 URL 칸에 Use expression이 없으면 Control 탭에 "다음 요청 URL" 같은 칸이 있는지 봅니다. 있으면 URL 칸은 지금 주소 그대로 두고, 그 칸에 `"https://(Vault 주소)" + RESPONSE_BODY.responseDetails.next_page`만 넣습니다.
@@ -66,12 +68,12 @@ URL 칸에 Use expression이 없으면 Control 탭에 "다음 요청 URL" 같은
 두 번째 페이지부터는 `q`를 보내지 않습니다. 본문 text(Use expression 켬)를 아래로 바꿉니다.
 
 ```
-ITERATION == 1 ? "q=" + <링크명>.vql : "page=1"
+ITERATION > 0 ? "dummy=1" : "q=" + <링크명>.vql
 ```
 
 - `next_page` 주소에 이미 조회와 페이지 정보가 들어 있어 두 번째 페이지부터는 `q`가 필요 없습니다.
 - `q`를 계속 보내면 Veeva가 무시할지, 오류를 낼지, 새 조회로 받아 1페이지를 계속 돌려줄지 알 수 없습니다. 마지막 경우는 같은 데이터가 끝없이 쌓이므로 처음부터 뺍니다.
-- `page=1`은 의미 없는 값입니다. 본문을 비우면 실행 오류(`okhttp3 ... body`)가 나서 넣어 둡니다.
+- `dummy=1`은 의미 없는 값입니다 (어느 페이지를 줄지는 URL의 `next_page`가 정함). 본문을 비우면 실행 오류(`okhttp3 ... body`)가 나서 넣어 둡니다.
 - 3페이지 테스트에서 페이지마다 `resp` 내용이 다른지 꼭 확인합니다.
 
 ## 6. REST_Query: Output
@@ -81,7 +83,7 @@ ITERATION == 1 ? "q=" + <링크명>.vql : "page=1"
 | base_dt | VarChar(10) | `p_base_dt` | 그대로 |
 | object_name | VarChar(200) | `p_object` | 그대로 |
 | resp | LongVarChar(10000000) | `JSON.toJson(RESPONSE_BODY)` | 길이를 늘림. 1,000건 한 페이지가 1MB를 넘을 수 있음 |
-| page_no | Integer | 반복 번호 변수 (`ITERATION`) | 추가 |
+| page_no | Integer | `ITERATION + 1` | 추가. ITERATION이 0부터라 1부터 쓰려고 +1 |
 
 Presto(veeva_json)로 가는 컬럼 순서를 테이블과 같게 `base_dt, object_name, resp, page_no`로 맞춥니다. Ingest는 위치로 붙습니다.
 
@@ -100,14 +102,14 @@ Flow `{#}` → 환경 변수:
 
 ## 8. 확인 순서
 
-1. 처음에는 Pagination condition을 3페이지까지만 돌게 합니다.
+1. 처음에는 Pagination condition을 3페이지까지만 돌게 합니다 (ITERATION 0, 1, 2).
 
    ```
-   RESPONSE_BODY.responseDetails.next_page != null && ITERATION < 3
+   RESPONSE_BODY.responseDetails.next_page != null && ITERATION < 2
    ```
 
 2. REST_Query 뒤에 Peek을 붙여 `page_no`가 1, 2, 3으로 나오는지, `resp`가 페이지마다 다른지 봅니다.
-3. 맞으면 `&& ITERATION < 3`을 지우고 끝까지 돌립니다.
+3. 맞으면 `&& ITERATION < 2`를 지우고 (또는 9번 상한으로 바꾸고) 끝까지 돌립니다.
 4. 페이지 수와 건수를 확인합니다.
 
    ```sql
