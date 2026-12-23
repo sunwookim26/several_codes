@@ -270,3 +270,5 @@ curl -G "https://{Vault주소}/api/v23.3/vobjects/product__v" \
 - [ ] 비활성 필드를 `fields=`에 넣었을 때 동작 (값/빈 값/오류)
 - [ ] 필드가 많은 객체에서 `fields=` URL 길이 문제 여부
 - [ ] `next_page`를 DataStage REST 노드에서 반복 처리하는 방법
+
+- [객체메타_DDL생성.md](객체메타_DDL생성.md): 객체 메타 JSON 저장 후 DBeaver SQL로 RAW DDL 만들기
