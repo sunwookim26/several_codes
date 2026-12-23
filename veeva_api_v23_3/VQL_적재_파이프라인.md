@@ -7,9 +7,9 @@
 0. 메타 테이블에 `vql` 컬럼 추가, VQL 채우기 (DBeaver)
 1. 응답 JSON 임시 테이블 만들기 (DBeaver)
 2. ETL 만들기: REST_KeepAlive → REST_Query → Presto
-3. 파이프라인 만들기: Veeva_Auth → MetaTable → Loop { VQL_Info → Run DataStage job }
+3. 파이프라인 만들기: Veeva_Auth → MetaTable → Loop { VQL_Info → Run DataStage job → Expand }
 4. 저장 확인 (DBeaver)
-5. RAW 테이블로 펼치기 (DBeaver)
+5. RAW 테이블로 펼치기 (DBeaver로 먼저 확인, 파이프라인에서는 Expand 노드)
 
 카탈로그·스키마 이름(`raw_struct.temp`, `raw_struct.equis`)은 환경에 맞게 바꿉니다. RAW DDL은 [객체메타_DDL생성.md](객체메타_DDL생성.md)로 먼저 만들어 둡니다.
 
@@ -129,10 +129,10 @@ VQL을 인코딩하지 않고 그대로 보냅니다. 지금 VQL에는 공백과
 
 ```
 Veeva_Auth  →  MetaTable  →  Loop (객체마다, 순차)
-                               └ VQL_Info  →  Run DataStage job (VQL ETL)
+                               └ VQL_Info  →  Run DataStage job (VQL ETL)  →  Expand
 ```
 
-객체메타 파이프라인을 복사해 Loop 안에 VQL_Info 노드를 추가하고, Job을 VQL ETL로 바꿉니다.
+객체메타 파이프라인을 복사해 Loop 안에 VQL_Info 노드와 Expand 노드를 추가하고, Job을 VQL ETL로 바꿉니다.
 
 ### 노드 1: Veeva_Auth
 
@@ -166,7 +166,25 @@ Veeva_Auth  →  MetaTable  →  Loop (객체마다, 순차)
 | `p_vql` | VQL_Info의 `vql` |
 | `p_base_dt` | MetaTable의 `base_dt` |
 
-연결: VQL_Info → Run DataStage job. 한 객체가 실패해도 다음 객체로 넘어가게 하려면 두 노드의 오류 정책을 "Continue pipeline on error"로 바꿉니다. 처음에는 메타에서 2~3개만 `use_yn = 'Y'`로 두고 돌립니다.
+### 노드 6: Expand (Loop 안, Run Bash script)
+
+| 항목 | 값 |
+|---|---|
+| 스크립트 | [expand.sh](expand.sh) 내용을 붙여 넣고, 맨 위 인증서 칸만 채우기 |
+| 환경 변수 | `PRESTO_URL`, `PRESTO_USER`, `PRESTO_PASSWORD`, `SRC_SYS_CD` = `equis`, `OBJ` = Loop 현재 항목, `BASE_DT` = MetaTable의 `base_dt` |
+| 선택 환경 변수 | `TGT_SCHEMA` (기본 `equis`), `BTCH_ID` (기본 `pipeline`, 파이프라인 실행 ID 등을 넣어도 됨) |
+| 출력 변수 | 없음 |
+
+하는 일:
+
+1. `veeva_json`에서 그 객체·날짜 응답이 1건이고 `SUCCESS`인지 확인합니다. 아니면 적재하지 않고 실패로 끝납니다 (FAILURE를 펼치면 0건이 들어가 성공처럼 보이기 때문).
+2. information_schema에서 RAW 테이블 컬럼 순서를 읽습니다 (관리 컬럼 4개 제외).
+3. RAW 테이블에서 같은 `base_dt`를 지우고, 응답의 `data` 배열을 펼쳐 넣습니다. 관리 컬럼은 `btch_id` = `BTCH_ID`, `base_dt` = `BASE_DT`, `ld_dtm` = 실행 시각(한국 시각), `src_sys_cd` = `SRC_SYS_CD`입니다.
+4. 넣은 건수가 응답 레코드 수와 다르면 실패로 끝납니다.
+
+SQL을 Bash가 그 자리에서 만들어 Presto에 바로 보내므로, 파이프라인 파라미터 한도(2KB)와 상관없이 필드가 많은 객체도 됩니다.
+
+연결: VQL_Info → Run DataStage job → Expand. Run DataStage job → Expand 링크에는 완료(경고 있는 완료 포함)일 때만 가도록 조건을 겁니다. 한 객체가 실패해도 다음 객체로 넘어가게 하려면 세 노드의 오류 정책을 "Continue pipeline on error"로 바꿉니다. 처음에는 메타에서 2~3개만 `use_yn = 'Y'`로 두고 돌립니다.
 
 ## 4. 저장 확인
 
@@ -201,7 +219,7 @@ WHERE lower(t.src_sys_cd) = 'equis' AND t.use_yn = 'Y'
 
 ## 5. RAW 테이블로 펼치기
 
-관통테스트는 DBeaver에서 직접 실행합니다. 나중에 파이프라인의 Expand 노드가 같은 SQL을 실행합니다.
+처음에는 DBeaver에서 직접 실행해 SQL과 결과를 확인합니다. 파이프라인에서는 Expand 노드([expand.sh](expand.sh))가 같은 모양의 SQL을 만들어 실행합니다 (`btch_id`, `ld_dtm` 값만 다름).
 
 ### 5-1. 펼치기 SQL 만들기
 
