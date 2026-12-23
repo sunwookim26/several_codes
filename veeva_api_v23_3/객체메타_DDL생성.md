@@ -62,6 +62,24 @@ Output 컬럼:
 
 주의: 필드가 아주 많은 객체는 응답이 커서 레코드 블록 한도(기본 128KB)에 걸릴 수 있습니다. 오류가 나면 Job 환경변수 `APT_DEFAULT_TRANSPORT_BLOCK_SIZE`를 키웁니다.
 
+### 파이프라인 연결용 구조 (sessionId를 파라미터로 받기)
+
+```
+REST_KeepAlive  →  REST_ObjMeta  →  Presto (veeva_meta_json)
+```
+
+Flow 파라미터에 `p_sid` (String)를 추가합니다. 로그인은 파이프라인이 한 번 하고 sessionId를 넘깁니다.
+
+| Stage | 항목 | 값 |
+|---|---|---|
+| REST_KeepAlive | Method / URL | POST, `https://(Vault 주소)/api/v23.3/keep-alive` |
+| REST_KeepAlive | Custom header | Authorization = `#p_sid#` |
+| REST_KeepAlive | Output 컬럼 | `sid` VarChar = `p_sid`, `ka_status` VarChar = `RESPONSE_BODY.responseStatus` (Nullable 예) |
+| REST_ObjMeta | Custom header | Authorization Derivation = 입력 링크의 `sid` 컬럼 |
+
+- 단독 테스트 때는 `veeva_connect/veeva_auth.sh`로 받은 sessionId를 Job 실행 화면에서 넣습니다. Flow 기본값에 저장하지 않습니다.
+- 세션이 만료되어도 Job은 성공하고 resp에 FAILURE가 저장됩니다. 3번 저장 확인 쿼리로 `status`를 확인합니다.
+
 ## 3. 저장 확인
 
 ```sql
