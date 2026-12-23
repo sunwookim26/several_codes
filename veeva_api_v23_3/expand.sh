@@ -1,4 +1,5 @@
-# [파이프라인 노드] Expand - veeva_json 응답(SUCCESS만)을 펼쳐 RAW 객체 테이블에 적재 (Loop 안, ETL 다음)
+# [파이프라인 노드] Expand - veeva_json 응답(모든 페이지 SUCCESS)을 펼쳐 RAW 객체 테이블에 적재 (Loop 안, ETL 다음)
+# veeva_json 에 page_no 컬럼이 있어야 함 (VQL_페이징.md 1번)
 # 환경 변수: PRESTO_URL, PRESTO_USER, PRESTO_PASSWORD, SRC_SYS_CD, OBJ (= Loop 현재 항목), BASE_DT (= MetaTable base_dt)
 #            (선택) TGT_SCHEMA (기본 equis), BTCH_ID (기본 pipeline)
 # 출력 변수: 없음 (실패하면 exit 1)
@@ -48,21 +49,31 @@ if ! printf '%s' "$BASE_DT" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then echo
 OBJ=$(printf '%s' "$OBJ" | tr 'A-Z' 'a-z')
 LD_DTM=$(TZ=KST-9 date '+%Y-%m-%d %H:%M:%S')
 
-# 3) 응답 확인: 해당 객체·날짜 행이 1건이고 SUCCESS 인지
-R=$(query "SELECT json_extract_scalar(resp, '\$.responseStatus'),
+# 3) 응답 확인: 해당 객체·날짜의 모든 페이지가 SUCCESS 이고, 건수 합계가 total 과 같은지
+R=$(query "SELECT page_no,
+       json_extract_scalar(resp, '\$.responseStatus'),
        json_array_length(json_extract(resp, '\$.data')),
+       json_extract_scalar(resp, '\$.responseDetails.total'),
        json_format(json_extract(resp, '\$.errors'))
 FROM $TMP_TBL
-WHERE base_dt = '$BASE_DT' AND lower(object_name) = '$OBJ'")
+WHERE base_dt = '$BASE_DT' AND lower(object_name) = '$OBJ'
+ORDER BY page_no")
 N=$(printf '%s' "$R" | jq 'length')
 if [ "$N" -eq 0 ]; then echo "veeva_json 에 응답 없음: $OBJ ($BASE_DT) - ETL 실행 결과 확인"; exit 1; fi
-if [ "$N" -gt 1 ]; then echo "veeva_json 에 같은 객체 응답이 ${N}건: $OBJ ($BASE_DT)"; exit 1; fi
-STATUS=$(printf '%s' "$R" | jq -r '.[0][0] // empty')
-ROWS_IN=$(printf '%s' "$R" | jq -r '.[0][1] // 0')
-if [ "$STATUS" != "SUCCESS" ]; then
-  echo "응답이 SUCCESS 아님: $OBJ status=$STATUS errors=$(printf '%s' "$R" | jq -r '.[0][2] // empty')"; exit 1
+BAD=$(printf '%s' "$R" | jq -r '[.[] | select(.[1] != "SUCCESS")] | length')
+if [ "$BAD" -gt 0 ]; then
+  echo "SUCCESS 아닌 페이지 ${BAD}개: $OBJ"
+  printf '%s' "$R" | jq -r '.[] | select(.[1] != "SUCCESS") | "  page_no=\(.[0]) status=\(.[1]) errors=\(.[4])"'
+  exit 1
 fi
-echo "$OBJ 응답 SUCCESS, 레코드 ${ROWS_IN}건"
+DUP=$(printf '%s' "$R" | jq '[.[][0]] | length - (unique | length)')
+if [ "$DUP" -gt 0 ]; then echo "page_no 중복 ${DUP}개: $OBJ (같은 페이지가 반복 저장됨)"; exit 1; fi
+ROWS_IN=$(printf '%s' "$R" | jq '[.[][2] // 0] | add')
+TOTAL=$(printf '%s' "$R" | jq -r '.[0][3] // empty')
+echo "$OBJ 응답 SUCCESS, 페이지 ${N}개, 레코드 ${ROWS_IN}건 (total=${TOTAL:-없음})"
+if [ -n "$TOTAL" ] && [ "$TOTAL" != "$ROWS_IN" ]; then
+  echo "페이지 합계와 total 불일치: 합계 $ROWS_IN / total $TOTAL (페이지 반복이 끝까지 안 됐거나 중복)"; exit 1
+fi
 
 # 4) RAW 컬럼 순서 (관리 컬럼 4개 제외)
 C=$(query "SELECT column_name FROM $CAT.information_schema.columns

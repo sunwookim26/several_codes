@@ -144,10 +144,61 @@ RESPONSE_BODY.responseDetails.next_page != null && ITERATION < 1000
 
 `PAGESIZE 1000`이면 100만 건까지입니다.
 
-## 10. Expand 수정 필요
+## 10. Expand (expand.sh) - 여러 페이지 처리
 
-지금 [expand.sh](expand.sh)는 같은 객체·날짜 행이 2개 이상이면 실패합니다. 페이지 반복이 확인되면 아래처럼 고쳐야 합니다.
+[expand.sh](expand.sh)가 페이지 여러 개를 처리하도록 바뀌었습니다. 파이프라인 Expand 노드의 스크립트를 새 내용으로 바꿔 붙여 넣습니다 (맨 위 인증서 칸은 다시 채움).
 
-- 행이 여러 개여도 통과, 대신 **모든 페이지가 SUCCESS**인지 확인
-- 건수 비교를 페이지 합계(`rows_sum`)와 비교
-- INSERT는 지금 SQL 그대로 (객체·날짜 조건으로 모든 페이지를 UNNEST)
+확인하는 것:
+
+1. 그 객체·날짜 행이 1개 이상 있는지
+2. **모든 페이지**가 `SUCCESS`인지 (아니면 실패한 page_no와 오류를 찍고 실패)
+3. `page_no`가 중복되지 않는지 (같은 페이지가 반복 저장된 경우 실패)
+4. 페이지별 레코드 합계가 응답의 `total`과 같은지 (페이지 반복이 끝까지 안 됐으면 실패)
+5. RAW 적재 건수가 합계와 같은지
+
+INSERT는 객체·날짜 조건으로 모든 페이지를 한 번에 UNNEST합니다. 성공하면 로그 마지막에 이렇게 나옵니다.
+
+```
+<객체> 응답 SUCCESS, 페이지 14개, 레코드 13040건 (total=13040)
+적재 완료: raw_struct.equis.<객체> 13040건 (응답 13040건, 컬럼 N개)
+```
+
+## 11. 파이프라인에서 실행
+
+파이프라인 구조와 Job 파라미터(`p_sid`, `p_object`, `p_base_dt`)는 그대로입니다.
+
+```
+Veeva_Auth → MetaTable → Loop { Run DataStage job → Expand }
+```
+
+순서:
+
+1. DBeaver: 1번(`page_no` 추가), 2번(PAGESIZE 1000) 실행
+2. ETL: 3~7번 설정 후 컴파일. Pagination condition은 상한을 둔 식으로 (`... && ITERATION < 1000`)
+3. 파이프라인: Expand 노드 스크립트를 새 [expand.sh](expand.sh)로 교체
+4. 메타에서 테스트할 객체 하나만 `use_yn = 'Y'`, 나머지는 `N`
+
+   ```sql
+   UPDATE raw_struct.temp.temp_tbl_meta
+   SET use_yn = CASE WHEN lower(src_tbl) = '객체명' THEN 'Y' ELSE 'N' END
+   WHERE lower(src_sys_cd) = 'equis';
+   ```
+
+   돌려놓을 때를 위해 바꾸기 전에 `Y`였던 객체 목록을 따로 저장해 둡니다.
+
+5. 파이프라인 실행
+6. 확인: Expand 로그 마지막 두 줄, 8번의 페이지·건수 쿼리, RAW 건수
+
+   ```sql
+   SELECT count(*) FROM raw_struct.equis.객체명 WHERE base_dt = DATE '2026-12-24';
+   ```
+
+실패하면 Expand 로그에 원인이 한 줄로 나옵니다.
+
+| 로그 | 원인 |
+|---|---|
+| `veeva_json 에 응답 없음` | ETL이 실패했거나 VQL이 0행 (RAW 테이블 없음) |
+| `SUCCESS 아닌 페이지` | 그 페이지의 Veeva 오류. 2페이지부터면 5번 본문 식 확인 |
+| `page_no 중복` | 같은 페이지가 반복 저장됨, 또는 page_no Derivation이 비어 NULL |
+| `페이지 합계와 total 불일치` | 페이지 반복이 중간에 멈춤 (Pagination condition, URL 식 확인) |
+| `건수 불일치` | INSERT 결과가 응답 합계와 다름 |
