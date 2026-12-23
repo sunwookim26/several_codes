@@ -275,3 +275,4 @@ curl -G "https://{Vault주소}/api/v23.3/vobjects/product__v" \
 - [veeva_auth.sh](veeva_auth.sh), [metatable.sh](metatable.sh): 객체 메타 파이프라인용 Bash 노드 스크립트
 - [VQL_적재_파이프라인.md](VQL_적재_파이프라인.md), [vql_info.sh](vql_info.sh): 메타의 VQL로 호출해 RAW까지 적재하는 순서
 - [expand.sh](expand.sh): veeva_json 응답(SUCCESS만)을 RAW 객체 테이블로 펼쳐 넣는 Expand 노드
+- [VQL_페이징.md](VQL_페이징.md): next_page로 100건 넘는 응답 이어 받기 (REST_Query 페이지 반복)
