@@ -273,3 +273,4 @@ curl -G "https://{Vault주소}/api/v23.3/vobjects/product__v" \
 
 - [객체메타_DDL생성.md](객체메타_DDL생성.md): 객체 메타 JSON 저장 후 DBeaver SQL로 RAW DDL 만들기
 - [veeva_auth.sh](veeva_auth.sh), [metatable.sh](metatable.sh): 객체 메타 파이프라인용 Bash 노드 스크립트
+- [VQL_적재_파이프라인.md](VQL_적재_파이프라인.md), [vql_info.sh](vql_info.sh): 메타의 VQL로 호출해 RAW까지 적재하는 순서
