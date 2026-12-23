@@ -184,7 +184,7 @@ Veeva_Auth  →  MetaTable  →  Loop (객체마다, 순차)
 
 SQL을 Bash가 그 자리에서 만들어 Presto에 바로 보내므로, 파이프라인 파라미터 한도(2KB)와 상관없이 필드가 많은 객체도 됩니다.
 
-연결: VQL_Info → Run DataStage job → Expand. Run DataStage job → Expand 링크에는 완료(경고 있는 완료 포함)일 때만 가도록 조건을 겁니다. 한 객체가 실패해도 다음 객체로 넘어가게 하려면 세 노드의 오류 정책을 "Continue pipeline on error"로 바꿉니다. 처음에는 메타에서 2~3개만 `use_yn = 'Y'`로 두고 돌립니다.
+연결: VQL_Info → Run DataStage job → Expand. **두 링크 모두**(VQL_Info → Run DataStage job, Run DataStage job → Expand) 완료(경고 있는 완료 포함)일 때만 가도록 조건을 겁니다. VQL_Info 링크에 조건이 없으면 VQL_Info가 실패해도 빈 VQL로 Job이 실행되어 Veeva가 `Cannot parse the query [null]`을 돌려줍니다. 한 객체가 실패해도 다음 객체로 넘어가게 하려면 세 노드의 오류 정책을 "Continue pipeline on error"로 바꿉니다. 처음에는 메타에서 2~3개만 `use_yn = 'Y'`로 두고 돌립니다.
 
 ## 4. 저장 확인
 
