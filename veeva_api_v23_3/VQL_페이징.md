@@ -42,6 +42,7 @@ ETL 첫 Presto 노드에서 information_schema로 VQL을 만드는 경우에는 
 |---|---|
 | Pagination | 켬 |
 | Pagination condition | `RESPONSE_BODY.responseDetails.next_page != null` |
+| Data output control | **Output per iteration** (기본값 Output when request complete면 마지막 페이지만 저장됨) |
 
 이 조건은 종료 조건이 아니라 **참인 동안 계속하는 조건**입니다. `next_page`가 있는 동안 계속 호출합니다.
 
@@ -50,14 +51,14 @@ ETL 첫 Presto 노드에서 information_schema로 VQL을 만드는 경우에는 
 첫 호출은 `/query`로, 두 번째부터는 응답의 `next_page` 주소로 보냅니다. URL 칸의 **Use expression을 켜고** 아래를 넣습니다.
 
 ```
-ITERATION > 0 ? "https://(Vault 주소)" + RESPONSE_BODY.responseDetails.next_page : "https://(Vault 주소)/api/v23.3/query"
+ITERATION > 1 ? "https://(Vault 주소)" + RESPONSE_BODY.responseDetails.next_page : "https://(Vault 주소)/api/v23.3/query"
 ```
 
 - `(Vault 주소)`는 실제 호스트로 바꿉니다 (지금 URL에서 `/api/v23.3/query`를 뺀 앞부분).
 - 주소 글자는 큰따옴표로 감싸고, `ITERATION`과 `RESPONSE_BODY...`는 따옴표 없이 씁니다.
 - `next_page`는 `/api/v23.3/query/...`처럼 경로만 오므로 앞에 호스트를 붙입니다.
-- `ITERATION`은 식 편집기의 Built-in variables에서 골라 넣습니다. 첫 호출이 0번입니다 (오류 메시지에 `request 0`).
-- 첫 호출 주소를 "그 밖의 경우" 쪽에 둡니다. 첫 호출에서 ITERATION이 0이든 아직 값이 없든 첫 주소로 갑니다.
+- `ITERATION`은 식 편집기의 Built-in variables에서 골라 넣습니다. **첫 호출이 1**입니다 (오류 메시지의 `request 0`은 내부 요청 번호라 다름).
+- 첫 호출에서 앞쪽 식이 선택되면 next_page가 비어 주소가 호스트만 남고 `Error code:405`가 납니다. 이때는 비교 숫자를 확인합니다.
 - **Use expression을 켜지 않으면** 식이 글자 그대로 주소가 되어 `URL defined in request 0 is invalid` 오류가 납니다.
 - Method는 POST 그대로 둡니다.
 
@@ -65,16 +66,13 @@ URL 칸에 Use expression이 없으면 Control 탭에 "다음 요청 URL" 같은
 
 ## 5. REST_Query: 본문
 
-두 번째 페이지부터는 `q`를 보내지 않습니다. 본문 text(Use expression 켬)를 아래로 바꿉니다.
+지금 식 그대로 둡니다 (Use expression 켬).
 
 ```
-ITERATION > 0 ? "dummy=1" : "q=" + <링크명>.vql
+"q=" + <링크명>.vql
 ```
 
-- `next_page` 주소에 이미 조회와 페이지 정보가 들어 있어 두 번째 페이지부터는 `q`가 필요 없습니다.
-- `q`를 계속 보내면 Veeva가 무시할지, 오류를 낼지, 새 조회로 받아 1페이지를 계속 돌려줄지 알 수 없습니다. 마지막 경우는 같은 데이터가 끝없이 쌓이므로 처음부터 뺍니다.
-- `dummy=1`은 의미 없는 값입니다 (어느 페이지를 줄지는 URL의 `next_page`가 정함). 본문을 비우면 실행 오류(`okhttp3 ... body`)가 나서 넣어 둡니다.
-- 3페이지 테스트에서 페이지마다 `resp` 내용이 다른지 꼭 확인합니다.
+두 번째 페이지부터 같은 `q`를 다시 보내도 Veeva가 무시하고 `next_page`의 다음 페이지를 줍니다 (실환경 확인). 본문을 비우면 실행 오류(`okhttp3 ... body`)가 날 수 있으니 비우지 않습니다.
 
 ## 6. REST_Query: Output
 
@@ -83,7 +81,7 @@ ITERATION > 0 ? "dummy=1" : "q=" + <링크명>.vql
 | base_dt | VarChar(10) | `p_base_dt` | 그대로 |
 | object_name | VarChar(200) | `p_object` | 그대로 |
 | resp | LongVarChar(10000000) | `JSON.toJson(RESPONSE_BODY)` | 길이를 늘림. 1,000건 한 페이지가 1MB를 넘을 수 있음 |
-| page_no | Integer | `ITERATION + 1` | 추가. ITERATION이 0부터라 1부터 쓰려고 +1 |
+| page_no | Integer | `ITERATION` | 추가. 1부터 들어감 |
 
 Presto(veeva_json)로 가는 컬럼 순서를 테이블과 같게 `base_dt, object_name, resp, page_no`로 맞춥니다. Ingest는 위치로 붙습니다.
 
@@ -102,14 +100,14 @@ Flow `{#}` → 환경 변수:
 
 ## 8. 확인 순서
 
-1. 처음에는 Pagination condition을 3페이지까지만 돌게 합니다 (ITERATION 0, 1, 2).
+1. 처음에는 Pagination condition을 3페이지까지만 돌게 합니다 (ITERATION 1, 2, 3).
 
    ```
-   RESPONSE_BODY.responseDetails.next_page != null && ITERATION < 2
+   RESPONSE_BODY.responseDetails.next_page != null && ITERATION < 3
    ```
 
 2. REST_Query 뒤에 Peek을 붙여 `page_no`가 1, 2, 3으로 나오는지, `resp`가 페이지마다 다른지 봅니다.
-3. 맞으면 `&& ITERATION < 2`를 지우고 (또는 9번 상한으로 바꾸고) 끝까지 돌립니다.
+3. 맞으면 `&& ITERATION < 3`을 9번 상한으로 바꾸고 끝까지 돌립니다.
 4. 페이지 수와 건수를 확인합니다.
 
    ```sql
