@@ -115,6 +115,27 @@ Output 컬럼 (모두 Nullable 예):
 
 VQL을 인코딩하지 않고 그대로 보냅니다. 지금 VQL에는 공백과 쉼표만 있어서 괜찮습니다. 나중에 WHERE에 `&`, `%`, `+`가 들어가면 Veeva가 잘못 읽으므로, 그때는 VQL_Info에서 인코딩해 넘깁니다.
 
+### 응답이 큰 객체 (record is too big to fit in a block)
+
+필드가 많은 객체는 응답 한 페이지가 128KB를 넘어 REST_Query 출력에서 실패합니다.
+
+```
+output of Rest_Query : the record is too big to fit in a block;
+the length requested is 197617, the max block length is : 135168
+```
+
+Flow의 `{#}` (Add parameters) → 환경 변수에 아래를 추가하고 컴파일합니다.
+
+| 환경 변수 | 값 | 비고 |
+|---|---|---|
+| `APT_MAX_MSG_SIZE` | 응답보다 큰 값 (예: 4194304) | 이 오류를 실제로 해결한 설정 |
+| `APT_DEFAULT_TRANSPORT_BLOCK_SIZE` | 4194304 | 이것만으로는 해결되지 않았음 |
+| `APT_MAX_TRANSPORT_BLOCK_SIZE` | 4194304 | |
+
+- 실행 로그 앞부분의 환경 변수 목록에서 값이 적용됐는지 확인합니다. 반영이 안 되면 Job을 다시 만듭니다.
+- REST_Query Output과 Presto의 `resp` 컬럼 길이도 응답보다 커야 합니다.
+- 값을 크게 잡을수록 링크마다 쓰는 메모리가 늘어나므로 필요한 만큼만 올립니다.
+
 ### Presto Stage
 
 | 항목 | 값 |
