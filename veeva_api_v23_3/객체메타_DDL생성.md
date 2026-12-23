@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS raw_struct.temp.veeva_meta_json (
 ) WITH (format = 'PARQUET');
 ```
 
-객체 하나당 한 행입니다. 같은 날 다시 돌리면 ETL의 이전 SQL이 지우고 다시 넣습니다.
+객체 하나당 한 행입니다. 같은 객체를 다시 돌리기 전에는 그 행을 지웁니다.
 
 ## 2. ETL
 
@@ -58,7 +58,7 @@ Output 컬럼:
 | Write mode | Ingest |
 | Table action | Append |
 | 테이블 | `raw_struct.temp.veeva_meta_json` |
-| 이전 SQL | `DELETE FROM raw_struct.temp.veeva_meta_json WHERE base_dt = DATE '#p_base_dt#' AND object_name = '#p_object#'` |
+| 이전 SQL | 비워 둠. 같은 객체를 다시 돌리기 전에 DBeaver에서 그 객체 행을 지움 (중복되면 DDL 컬럼이 두 번 나옴) |
 
 주의: 필드가 아주 많은 객체는 응답이 커서 레코드 블록 한도(기본 128KB)에 걸릴 수 있습니다. 오류가 나면 Job 환경변수 `APT_DEFAULT_TRANSPORT_BLOCK_SIZE`를 키웁니다.
 
@@ -79,6 +79,63 @@ Flow 파라미터에 `p_sid` (String)를 추가합니다. 로그인은 파이프
 
 - 단독 테스트 때는 `veeva_connect/veeva_auth.sh`로 받은 sessionId를 Job 실행 화면에서 넣습니다. Flow 기본값에 저장하지 않습니다.
 - 세션이 만료되어도 Job은 성공하고 resp에 FAILURE가 저장됩니다. 3번 저장 확인 쿼리로 `status`를 확인합니다.
+
+## 2-2. 파이프라인 설정
+
+```
+Veeva_Auth  →  MetaTable  →  Loop (객체마다, 순차)  →  Run DataStage job (객체 메타 ETL)
+```
+
+ETL은 위 "파이프라인 연결용 구조"(REST_KeepAlive → REST_ObjMeta → Presto)를 씁니다.
+
+### 메타 테이블에 객체 넣기 (DBeaver)
+
+```sql
+INSERT INTO raw_struct.temp.temp_tbl_meta (src_sys_cd, src_tbl, use_yn)
+VALUES ('equis', '객체명1', 'Y'),
+       ('equis', '객체명2', 'Y');
+```
+
+메타 테이블에 다른 필수 컬럼이 있으면 함께 넣습니다. 처음에는 2~3개만 Y로 둡니다.
+
+### 노드 1: Veeva_Auth (Run Bash script)
+
+| 항목 | 값 |
+|---|---|
+| 스크립트 | [veeva_auth.sh](veeva_auth.sh) 내용을 붙여 넣기 |
+| 환경 변수 | `VEEVA_HOST` (https:// 없이), `VEEVA_USER`, `VEEVA_PASSWORD` |
+| 출력 변수 | `sid` (String) |
+| 하는 일 | 로그인 1회, sessionId를 `sid`로 넘김 |
+
+비밀번호는 스크립트에 쓰지 않습니다. 파이프라인 파라미터로 실행할 때 넣거나, 허용된 보안 방식(시크릿 등)으로 넘깁니다. `VEEVA_PASSWORD`에 파일 경로가 들어오면 파일 내용을 읽습니다.
+
+### 노드 2: MetaTable (Run Bash script)
+
+| 항목 | 값 |
+|---|---|
+| 스크립트 | [metatable.sh](metatable.sh) 내용을 붙여 넣고, 맨 위 인증서 칸만 채우기 |
+| 환경 변수 | `PRESTO_URL`, `PRESTO_USER`, `PRESTO_PASSWORD`, `SRC_SYS_CD` = `equis` |
+| 출력 변수 | `object_list` (List), `base_dt` (String) |
+| 하는 일 | 메타 테이블에서 `use_yn = 'Y'`인 객체 목록과 한국 날짜 기준일을 넘김 |
+
+DB 원천 파이프라인의 MetaTable 노드와 같은 코드이고, 출력 변수 이름만 `object_list`입니다. `SRC_SYS_CD`는 대소문자를 구분하지 않습니다.
+
+### 노드 3: Loop in sequence
+
+| 항목 | 값 |
+|---|---|
+| List input | MetaTable의 `object_list` |
+| 하는 일 | 객체를 하나씩 꺼내 안쪽 노드를 반복 |
+
+### 노드 4: Run DataStage job (Loop 안)
+
+| Job 파라미터 | 넣는 값 |
+|---|---|
+| `p_sid` | Veeva_Auth의 `sid` |
+| `p_object` | Loop의 현재 항목 |
+| `p_base_dt` | MetaTable의 `base_dt` |
+
+연결 순서는 Veeva_Auth → MetaTable → Loop입니다. 객체가 몇 개뿐이면 세션 확인 노드와 실패 기록 노드는 빼도 됩니다.
 
 ## 3. 저장 확인
 
