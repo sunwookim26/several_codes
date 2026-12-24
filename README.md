@@ -12,4 +12,4 @@
 | [`메모장`](메모장) | 복사해서 쓰는 SQL 모음 (Azure SQL 테이블/컬럼 메타데이터 조회) |
 | [`dbeaver_presto_ssl`](dbeaver_presto_ssl) | DBeaver에서 Presto(watsonx.data) SSL 연결하기 (주소 찾기, hosts 등록, 인증서 변환, API 키, 연결 URL, 오류별 조치) |
 | [`datastage_pipeline_design`](datastage_pipeline_design) | DataStage · Orchestration Pipeline 개발 구조 가이드 (원천 연결 → 파이프라인 → Job → ETL) + 복사용 Bash·SQL + 구조도(그림) |
-- [datastage_todos](datastage_todos): DataStage 파이프라인 확장 할 일 (병렬 Loop, 원천별 동시 실행, 분기)
+| [`datastage_todos`](datastage_todos) | DataStage 파이프라인 확장 할 일 (병렬 Loop → 원천별 동시 실행 → 분기) + 복사용 Bash |
