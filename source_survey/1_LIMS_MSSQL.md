@@ -2,7 +2,7 @@
 
 Flow 설정은 [README.md](README.md) 의 2번을 봅니다. DB 의 전체 테이블을 가져옵니다 (② 는 뷰 포함). 적재 대상만 고르는 것은 저장한 뒤 DBeaver 에서 합니다.
 
-## ① 테이블별 건수 → `src_row_count` (이미 저장했으면 건너뜀)
+## ① 테이블별 건수 → `src_row_count`
 
 ```sql
 SELECT '#p_sys#' AS src_sys_cd, s.name AS sch, t.name AS tbl, SUM(p.rows) AS cnt
@@ -12,7 +12,17 @@ JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1)
 GROUP BY s.name, t.name
 ```
 
-`cnt` 는 DB 가 관리하는 건수라 실제와 조금 다를 수 있습니다. 용량까지 보려면 [4_분할읽기.md](../datastage_todos/4_분할읽기.md) 의 E-2 를 씁니다.
+- `cnt` 는 DB 가 관리하는 건수라 실제와 조금 다를 수 있습니다.
+- 조회 권한이 있는 테이블만 나옵니다. 뷰는 건수가 없어 나오지 않습니다.
+- DB 의 전체 테이블이 나오므로 적재 대상보다 훨씬 많은 것이 정상입니다.
+
+### 테이블 하나만 정확한 건수가 필요할 때
+
+테이블을 끝까지 읽으므로 업무가 적은 시간에 하나씩 실행합니다.
+
+```sql
+SELECT COUNT_BIG(*) AS cnt FROM dbo.테이블명
+```
 
 ## ② 컬럼 목록 · 타입 · PK → `src_col_info`
 

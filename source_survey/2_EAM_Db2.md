@@ -2,7 +2,7 @@
 
 Flow 설정은 [README.md](README.md) 의 2번을 봅니다. `원천스키마` 는 메타의 `src_schema` 값으로 **대문자** 그대로 바꿉니다 (쿼리마다 1곳).
 
-## ① 테이블별 건수 → `src_row_count` (이미 저장했으면 건너뜀)
+## ① 테이블별 건수 → `src_row_count`
 
 ```sql
 SELECT '#p_sys#' AS src_sys_cd, RTRIM(T.TABSCHEMA) AS sch, T.TABNAME AS tbl, T.CARD AS cnt
@@ -23,6 +23,14 @@ WITH UR
 ```
 
 대부분이 몇 달 전이면 건수를 그대로 믿지 말고, 100만 건 근처인 테이블은 담당자에게 확인합니다.
+
+### 테이블 하나만 정확한 건수가 필요할 때
+
+테이블을 끝까지 읽으므로 업무가 적은 시간에 하나씩 실행합니다.
+
+```sql
+SELECT COUNT_BIG(*) AS cnt FROM 원천스키마.테이블명 WITH UR
+```
 
 ## ② 컬럼 목록 · 타입 · PK → `src_col_info`
 

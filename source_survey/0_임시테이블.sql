@@ -1,7 +1,15 @@
 -- 원천 조사용 임시 테이블 (DBeaver, Presto 에서 처음 한 번 실행)
--- 건수 테이블 raw_struct.temp.src_row_count 는 이미 만든 것을 그대로 쓴다.
+-- IF NOT EXISTS 라서 이미 있는 테이블은 그대로 두고 없는 것만 만든다.
 
--- 1) 컬럼 목록 · 타입 · PK (LIMS1, LIMS2, EAM 공용)
+-- 1) 테이블별 건수 (LIMS1, LIMS2, EAM 공용)
+CREATE TABLE IF NOT EXISTS raw_struct.temp.src_row_count (
+    src_sys_cd varchar,
+    sch        varchar,
+    tbl        varchar,
+    cnt        bigint
+) WITH (format = 'PARQUET');
+
+-- 2) 컬럼 목록 · 타입 · PK (LIMS1, LIMS2, EAM 공용)
 CREATE TABLE IF NOT EXISTS raw_struct.temp.src_col_info (
     src_sys_cd  varchar,
     sch         varchar,
@@ -18,14 +26,14 @@ CREATE TABLE IF NOT EXISTS raw_struct.temp.src_col_info (
     idx_yn      varchar
 ) WITH (format = 'PARQUET');
 
--- 2) Maximo 가 관리하는 PK (EAM 만, 선택)
+-- 3) Maximo 가 관리하는 PK (EAM 만, 선택)
 CREATE TABLE IF NOT EXISTS raw_struct.temp.src_maximo_pk (
     object_name varchar,
     col_name    varchar,
     pk_seq      integer
 ) WITH (format = 'PARQUET');
 
--- 3) 적재 방식 분류 결과 (적재 대상 테이블 1개 = 1행)
+-- 4) 적재 방식 분류 결과 (적재 대상 테이블 1개 = 1행)
 CREATE TABLE IF NOT EXISTS raw_struct.temp.src_survey_result (
     src_sys_cd varchar,
     sch        varchar,
