@@ -5,51 +5,32 @@
 
 | 순서 | 문서 | 하는 일 | 실행하는 곳 |
 |---|---|---|---|
-| 1 | 이 문서의 1번 | 결과를 저장할 테이블 2개 만들기 | DBeaver (Presto) |
+| 1 | [0_임시테이블.sql](0_임시테이블.sql) | 결과를 저장할 테이블 만들기 | DBeaver (Presto) |
 | 2 | [1_LIMS_MSSQL.md](1_LIMS_MSSQL.md) | LIMS1, LIMS2 조사 쿼리 | DataStage 원천 커넥터 |
 | 3 | [2_EAM_Db2.md](2_EAM_Db2.md) | EAM 조사 쿼리 | DataStage 원천 커넥터 |
 | 4 | [3_조회_분류.md](3_조회_분류.md) | 건수 · 컬럼 · 타입 · PK 보기, 적재 방식 자동 분류 | DBeaver (Presto) |
 
-원천마다 쿼리는 2개입니다.
+원천마다 쿼리는 2개입니다. 건수는 이미 저장한 시스템이면 건너뜁니다.
 
-| 쿼리 | 한 행 | 담는 것 |
-|---|---|---|
-| ① 테이블 | 테이블 1개 | 건수, 용량, 한 행 평균 크기, 테이블/뷰 구분 |
-| ② 컬럼 | 컬럼 1개 | 순서, 이름, 타입, 길이, NULL 여부, PK 순번, 고유 인덱스 순번, 인덱스 여부 |
+| 쿼리 | 한 행 | 담는 것 | 저장하는 곳 |
+|---|---|---|---|
+| ① 건수 | 테이블 1개 | 건수 | `src_row_count` (기존 테이블) |
+| ② 컬럼 | 컬럼 1개 | 순서, 이름, 타입, 길이, NULL 여부, PK 순번, 고유 인덱스 순번, 인덱스 여부 | `src_col_info` |
 
 PK, 수정일시 후보, 긴 컬럼은 ② 를 저장해 두고 DBeaver 에서 계산합니다. 원천을 다시 조회하지 않습니다.
 
 ## 1. 저장 테이블 만들기 (DBeaver, 처음 한 번)
 
-```sql
-CREATE TABLE IF NOT EXISTS raw_struct.temp.src_tbl_info (
-    src_sys_cd    varchar,
-    sch           varchar,
-    tbl           varchar,
-    obj_type      varchar,
-    cnt           bigint,
-    total_mb      bigint,
-    lob_mb        bigint,
-    avg_row_bytes bigint,
-    stat_time     varchar
-) WITH (format = 'PARQUET');
+[0_임시테이블.sql](0_임시테이블.sql) 을 통째로 붙여 넣고 스크립트 실행(Alt+X)합니다. 모두 `raw_struct.temp` 아래에 만들어집니다.
 
-CREATE TABLE IF NOT EXISTS raw_struct.temp.src_col_info (
-    src_sys_cd  varchar,
-    sch         varchar,
-    tbl         varchar,
-    col_no      integer,
-    col_name    varchar,
-    data_type   varchar,
-    max_len     integer,
-    prec        integer,
-    scl         integer,
-    nullable_yn varchar,
-    pk_no       integer,
-    uk_no       integer,
-    idx_yn      varchar
-) WITH (format = 'PARQUET');
-```
+| 테이블 | 채우는 방법 |
+|---|---|
+| `src_row_count` | 기존 테이블. ① 로 채움 |
+| `src_col_info` | ② 로 채움 |
+| `src_maximo_pk` | EAM 만, 선택 ([2_EAM_Db2.md](2_EAM_Db2.md) 의 ③) |
+| `src_survey_result` | [3_조회_분류.md](3_조회_분류.md) 의 6번 INSERT 로 채움 |
+
+마지막 확인 쿼리에서 `src_row_count` 가 안 나오면 [원천_테이블_건수_저장.md](../temp/원천_테이블_건수_저장.md) 의 1번으로 만듭니다.
 
 ## 2. DataStage Flow (원천마다 2개)
 
@@ -65,8 +46,8 @@ CREATE TABLE IF NOT EXISTS raw_struct.temp.src_col_info (
 | 원천 커넥터 | Execution mode | **Sequential**. 병렬이면 조건이 자동으로 붙어 결과가 틀어짐 |
 | 원천 커넥터 | 행 한계 (Row limit) | 비움 |
 | Presto | Write mode / Table action | Ingest / Append |
-| Presto | 테이블 | ① → `raw_struct.temp.src_tbl_info`, ② → `raw_struct.temp.src_col_info` |
-| Presto | 이전 SQL | ① `DELETE FROM raw_struct.temp.src_tbl_info WHERE src_sys_cd = '#p_sys#'`<br>② `DELETE FROM raw_struct.temp.src_col_info WHERE src_sys_cd = '#p_sys#'` |
+| Presto | 테이블 | ① → `raw_struct.temp.src_row_count`, ② → `raw_struct.temp.src_col_info` |
+| Presto | 이전 SQL | ① `DELETE FROM raw_struct.temp.src_row_count WHERE src_sys_cd = '#p_sys#'`<br>② `DELETE FROM raw_struct.temp.src_col_info WHERE src_sys_cd = '#p_sys#'` |
 
 - 시스템 코드를 파라미터 하나로 쓰므로 SELECT 와 이전 SQL 이 서로 달라질 일이 없습니다. 단독 실행 때 `p_sys` 가 비어 있지 않은지만 확인합니다.
 - LIMS2 는 LIMS1 Flow 를 복사해 **연결 자산과 `p_sys`** 만 바꿉니다.
@@ -76,9 +57,9 @@ CREATE TABLE IF NOT EXISTS raw_struct.temp.src_col_info (
 
 ## 3. 할 일
 
-- [ ] 저장 테이블 2개 만들기
-- [ ] LIMS1 ①, ② 실행
-- [ ] LIMS2 ①, ② 실행
-- [ ] EAM ①, ② 실행
+- [ ] [0_임시테이블.sql](0_임시테이블.sql) 실행
+- [ ] LIMS1 ② 실행 (건수가 없으면 ① 먼저)
+- [ ] LIMS2 ② 실행 (건수가 없으면 ① 먼저)
+- [ ] EAM ② 실행 (건수가 없으면 ① 먼저)
 - [ ] [3_조회_분류.md](3_조회_분류.md) 1번으로 빠진 테이블 확인
 - [ ] 분류 결과 만들기 → 원천 담당자에게 물어볼 목록 정리
