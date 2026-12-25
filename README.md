@@ -14,3 +14,4 @@
 | [`datastage_pipeline_design`](datastage_pipeline_design) | DataStage · Orchestration Pipeline 개발 구조 가이드 (원천 연결 → 파이프라인 → Job → ETL) + 복사용 Bash·SQL + 구조도(그림) |
 | [`datastage_todos`](datastage_todos) | DataStage 파이프라인 확장 할 일 (병렬 Loop → 원천별 동시 실행 → 분기) + 복사용 Bash |
 | [`temp`](temp) | 임시 메모 (원천 테이블 건수 조회 쿼리) |
+| [`source_survey`](source_survey) | 원천 테이블 조사 (LIMS MS SQL, EAM Db2): 건수·용량·컬럼·타입·PK 조회, 전체/증분 적재 방식 분류 |
